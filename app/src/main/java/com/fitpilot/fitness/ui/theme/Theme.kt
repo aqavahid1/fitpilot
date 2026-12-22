@@ -1,6 +1,5 @@
 package com.fitpilot.fitness.ui.theme
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -17,7 +16,7 @@ private val FitPilotLightScheme = lightColorScheme(
     primary = PrimaryBlue,
     onPrimary = Color.White,
     primaryContainer = PrimaryBlueSoft,
-    onPrimaryContainer = DarkNavyText,
+    onPrimaryContainer = PrimaryBlueDeep,
     secondary = SecondaryPurple,
     onSecondary = Color.White,
     secondaryContainer = SecondaryPurpleSoft,
@@ -26,13 +25,14 @@ private val FitPilotLightScheme = lightColorScheme(
     onTertiary = Color.White,
     tertiaryContainer = GreenSuccessSoft,
     onTertiaryContainer = DarkNavyText,
-    background = BackgroundLight,
+    background = CanvasOffWhite,
     onBackground = DarkNavyText,
     surface = SurfaceWhite,
     onSurface = DarkNavyText,
-    surfaceVariant = SurfaceBlueTint,
+    surfaceVariant = BackgroundSubtle,
     onSurfaceVariant = MutedNavyText,
     outline = BorderBlueTint,
+    outlineVariant = DividerSoft,
     error = RedDanger,
     onError = Color.White,
     errorContainer = RedDangerSoft,
@@ -40,25 +40,26 @@ private val FitPilotLightScheme = lightColorScheme(
 )
 
 private val FitPilotDarkScheme = darkColorScheme(
-    primary = PrimaryBlueGlow,
-    onPrimary = DarkBackground,
-    primaryContainer = Color(0xFF14386E),
-    onPrimaryContainer = DarkTextPrimary,
-    secondary = Color(0xFF9C85FF),
+    primary = PlayerAccentBlue,
+    onPrimary = Color.White,
+    primaryContainer = PlayerDarkSurfaceHigh,
+    onPrimaryContainer = PlayerTextPrimary,
+    secondary = Color(0xFF818CF8),
     onSecondary = DarkBackground,
-    secondaryContainer = Color(0xFF2D235C),
-    onSecondaryContainer = DarkTextPrimary,
-    tertiary = Color(0xFF4CD68C),
+    secondaryContainer = Color(0xFF232B52),
+    onSecondaryContainer = PlayerTextPrimary,
+    tertiary = Color(0xFF34D399),
     onTertiary = DarkBackground,
-    tertiaryContainer = Color(0xFF123E29),
-    onTertiaryContainer = DarkTextPrimary,
-    background = DarkBackground,
-    onBackground = DarkTextPrimary,
-    surface = DarkSurface,
-    onSurface = DarkTextPrimary,
-    surfaceVariant = DarkSurfaceVariant,
-    onSurfaceVariant = DarkTextSecondary,
-    outline = Color(0xFF2B436E),
+    tertiaryContainer = Color(0xFF103828),
+    onTertiaryContainer = PlayerTextPrimary,
+    background = PlayerDarkBg,
+    onBackground = PlayerTextPrimary,
+    surface = PlayerDarkSurface,
+    onSurface = PlayerTextPrimary,
+    surfaceVariant = PlayerDarkSurfaceHigh,
+    onSurfaceVariant = PlayerTextMuted,
+    outline = PlayerDarkBorder,
+    outlineVariant = PlayerDarkBorder,
     error = Color(0xFFFF7A7A),
     onError = DarkBackground,
     errorContainer = Color(0xFF4D1A1A),
@@ -66,10 +67,10 @@ private val FitPilotDarkScheme = darkColorScheme(
 )
 
 val FitPilotShapes = Shapes(
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(18.dp),
-    large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(28.dp)
+    small = RoundedCornerShape(16.dp),
+    medium = RoundedCornerShape(22.dp),
+    large = RoundedCornerShape(26.dp),
+    extraLarge = RoundedCornerShape(32.dp)
 )
 
 @Composable

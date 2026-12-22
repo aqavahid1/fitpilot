@@ -155,7 +155,7 @@ class ReminderReceiver : BroadcastReceiver() {
                     context = context.applicationContext,
                     prefs = prefs,
                     type = type,
-                    title = "Fit Pilot • فیت پایلوت",
+                    title = "SmartFit • اسمارت‌فیت",
                     body = "فیتو منتظر توست! حتی ۱۰ دقیقه حرکت سبک امروزت عالی است."
                 )
                 if (type == ReminderType.WORKOUT) {

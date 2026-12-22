@@ -12,6 +12,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,7 +40,7 @@ fun FitPilotCard(
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(26.dp),
         colors = CardDefaults.cardColors(containerColor = containerColor),
         border = BorderStroke(1.dp, borderColor),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
@@ -74,9 +75,9 @@ fun FitPilotSectionHeader(
         ) {
             Box(
                 modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(tint.copy(alpha = 0.12f)),
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(tint.copy(alpha = 0.11f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -90,7 +91,7 @@ fun FitPilotSectionHeader(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Bold,
                     color = DarkNavyText
                 )
                 if (!subtitle.isNullOrBlank()) {
@@ -104,6 +105,218 @@ fun FitPilotSectionHeader(
         }
         if (trailing != null) {
             trailing()
+        }
+    }
+}
+
+@Composable
+fun ActivityProgressRing(
+    progress: Float,
+    ringColor: Color = PrimaryBlue,
+    trackColor: Color = PrimaryBlueSoft,
+    sizeDp: androidx.compose.ui.unit.Dp = 112.dp,
+    strokeWidthDp: androidx.compose.ui.unit.Dp = 10.dp,
+    modifier: Modifier = Modifier,
+    centerContent: @Composable BoxScope.() -> Unit
+) {
+    val animated by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = progress.coerceIn(0f, 1f),
+        animationSpec = androidx.compose.animation.core.tween(durationMillis = 650),
+        label = "activity_ring_progress"
+    )
+    Box(
+        modifier = modifier.size(sizeDp),
+        contentAlignment = Alignment.Center
+    ) {
+        androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+            val strokePx = strokeWidthDp.toPx()
+            val inset = strokePx / 2f
+            val arcSize = androidx.compose.ui.geometry.Size(
+                this.size.width - strokePx,
+                this.size.height - strokePx
+            )
+            val topLeft = androidx.compose.ui.geometry.Offset(inset, inset)
+            drawArc(
+                color = trackColor,
+                startAngle = 0f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = androidx.compose.ui.graphics.drawscope.Stroke(
+                    width = strokePx,
+                    cap = androidx.compose.ui.graphics.StrokeCap.Round
+                )
+            )
+            if (animated > 0.005f) {
+                drawArc(
+                    brush = androidx.compose.ui.graphics.Brush.sweepGradient(
+                        listOf(ringColor, PrimaryBlueLight, ringColor)
+                    ),
+                    startAngle = -90f,
+                    sweepAngle = animated * 360f,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(
+                        width = strokePx,
+                        cap = androidx.compose.ui.graphics.StrokeCap.Round
+                    )
+                )
+            }
+        }
+        centerContent()
+    }
+}
+
+@Composable
+fun SmartFitPillOption(
+    title: String,
+    subtitle: String? = null,
+    selected: Boolean,
+    onClick: () -> Unit,
+    leadingIcon: ImageVector? = null,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(18.dp),
+        color = if (selected) PrimaryBlueSoft else BackgroundSubtle,
+        border = BorderStroke(
+            width = if (selected) 2.dp else 1.dp,
+            color = if (selected) PrimaryBlue else BorderBlueTint
+        ),
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (leadingIcon != null) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (selected) PrimaryBlue else SurfaceWhite),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = leadingIcon,
+                        contentDescription = null,
+                        tint = if (selected) Color.White else PrimaryBlue,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                    color = if (selected) PrimaryBlueDeep else DarkNavyText
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MutedNavyText
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .size(24.dp)
+                    .clip(CircleShape)
+                    .background(if (selected) PrimaryBlue else SurfaceWhite),
+                contentAlignment = Alignment.Center
+            ) {
+                if (selected) {
+                    Icon(
+                        imageVector = Icons.Default.CheckCircle,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SmartFitChip(
+    label: String,
+    containerColor: Color = PrimaryBlueSoft,
+    contentColor: Color = PrimaryBlueDeep,
+    icon: ImageVector? = null,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = containerColor,
+        shape = RoundedCornerShape(12.dp),
+        modifier = modifier
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            if (icon != null) {
+                Icon(icon, contentDescription = null, tint = contentColor, modifier = Modifier.size(14.dp))
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = contentColor
+            )
+        }
+    }
+}
+
+@Composable
+fun SmartFitStatTile(
+    label: String,
+    value: String,
+    icon: ImageVector,
+    tint: Color = PrimaryBlue,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = BackgroundSubtle,
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.dp, BorderBlueTint),
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(tint.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(17.dp))
+            }
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = DarkNavyText
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MutedNavyText
+            )
         }
     }
 }
@@ -249,7 +462,7 @@ fun ResponsiveContentContainer(
         Box(
             modifier = Modifier
                 .fillMaxHeight()
-                .widthIn(max = 640.dp)
+                .widthIn(max = 680.dp)
                 .fillMaxWidth(),
             content = content
         )

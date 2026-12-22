@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Fit Pilot"
+rootProject.name = "SmartFit"
 
 include(":app")

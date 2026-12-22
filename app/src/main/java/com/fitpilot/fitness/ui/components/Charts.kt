@@ -277,3 +277,171 @@ private fun MacroLegendChip(label: String, grams: Int, color: Color) {
         )
     }
 }
+
+@Composable
+fun BmiGaugeBar(
+    heightCm: Float?,
+    weightKg: Float?,
+    isFa: Boolean,
+    modifier: Modifier = Modifier
+) {
+    if (heightCm == null || weightKg == null || heightCm < 100f || weightKg < 25f) {
+        Surface(
+            color = BackgroundSubtle,
+            shape = RoundedCornerShape(16.dp),
+            modifier = modifier.fillMaxWidth()
+        ) {
+            Text(
+                text = if (isFa) "برای محاسبه شاخص توده بدنی (BMI)، قد و وزن خود را وارد کنید."
+                else "Enter height and weight to calculate your live BMI gauge.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MutedNavyText,
+                modifier = Modifier.padding(14.dp)
+            )
+        }
+        return
+    }
+
+    val hMeters = heightCm / 100f
+    val bmi = (weightKg / (hMeters * hMeters)).coerceIn(12f, 45f)
+    val ratio = ((bmi - 15f) / 25f).coerceIn(0f, 1f)
+    val (categoryLabel, badgeColor, badgeBg) = when {
+        bmi < 18.5f -> Triple(if (isFa) "کمبود وزن" else "Underweight", PrimaryBlue, PrimaryBlueSoft)
+        bmi < 25f -> Triple(if (isFa) "وزن نرمال" else "Normal", GreenSuccess, GreenSuccessSoft)
+        bmi < 30f -> Triple(if (isFa) "اضافه‌وزن" else "Overweight", OrangeWarning, OrangeWarningSoft)
+        else -> Triple(if (isFa) "چاقی" else "Obese", RedDanger, RedDangerSoft)
+    }
+
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                Text(
+                    text = "${"%.1f".format(bmi)}",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = DarkNavyText
+                )
+                Text(
+                    text = if (isFa) "شاخص توده بدنی (BMI)" else "Body Mass Index (BMI)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MutedNavyText
+                )
+            }
+            Surface(color = badgeBg, shape = RoundedCornerShape(12.dp)) {
+                Text(
+                    text = categoryLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = badgeColor,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                )
+            }
+        }
+
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(22.dp)
+        ) {
+            val markerOffset = maxWidth * ratio - 7.dp
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(10.dp)
+                    .align(Alignment.Center)
+                    .clip(RoundedCornerShape(8.dp)),
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Box(Modifier.weight(0.14f).fillMaxHeight().background(PrimaryBlueLight))
+                Box(Modifier.weight(0.26f).fillMaxHeight().background(GreenSuccess))
+                Box(Modifier.weight(0.20f).fillMaxHeight().background(OrangeWarning))
+                Box(Modifier.weight(0.40f).fillMaxHeight().background(RedDanger))
+            }
+            Box(
+                modifier = Modifier
+                    .offset(x = markerOffset.coerceIn(0.dp, (maxWidth - 14.dp).coerceAtLeast(0.dp)))
+                    .size(14.dp)
+                    .align(Alignment.CenterStart)
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(Color.White)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .align(Alignment.Center)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(badgeColor)
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text("15", style = MaterialTheme.typography.labelSmall, color = MutedNavyText)
+            Text("18.5", style = MaterialTheme.typography.labelSmall, color = MutedNavyText)
+            Text("25", style = MaterialTheme.typography.labelSmall, color = MutedNavyText)
+            Text("30", style = MaterialTheme.typography.labelSmall, color = MutedNavyText)
+            Text("40+", style = MaterialTheme.typography.labelSmall, color = MutedNavyText)
+        }
+    }
+}
+
+data class MuscleProgressEntry(
+    val labelFa: String,
+    val labelEn: String,
+    val sessionsCount: Int,
+    val ratio: Float,
+    val color: Color
+)
+
+@Composable
+fun MuscleProgressList(
+    entries: List<MuscleProgressEntry>,
+    isFa: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        entries.forEach { entry ->
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (isFa) entry.labelFa else entry.labelEn,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = DarkNavyText
+                    )
+                    Text(
+                        text = if (isFa) "${entry.sessionsCount} ست/جلسه" else "${entry.sessionsCount} sets",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MutedNavyText
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(8.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(PrimaryBlueSoft)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(entry.ratio.coerceIn(0f, 1f))
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(entry.color)
+                    )
+                }
+            }
+        }
+    }
+}

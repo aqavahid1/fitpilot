@@ -42,7 +42,9 @@ enum class PoseKey {
     MOUNTAIN_CLIMBER,
     WALL_SIT,
     WARRIOR_TWO,
-    COBRA_STRETCH
+    COBRA_STRETCH,
+    INCLINE_PUSHUP,
+    STEP_TOUCH
 }
 
 data class ExerciseItem(
@@ -154,7 +156,7 @@ object ExerciseCatalog {
             precautionFa = "در صورت درد مچ دست از مشت بسته یا دیوار با شیب کمتر استفاده کنید.",
             precautionEn = "Use a higher wall angle or neutral wrists if wrist discomfort occurs.",
             affectedZones = listOf(BodyZone.SHOULDERS, BodyZone.WRISTS, BodyZone.CHEST),
-            poseKey = PoseKey.PUSHUP,
+            poseKey = PoseKey.INCLINE_PUSHUP,
             searchKeywordsFa = listOf("سینه", "بازو", "شانه", "شنا", "بالاتنه", "دیواری", "مبتدی")
         ),
         ExerciseItem(
@@ -470,7 +472,7 @@ object ExerciseCatalog {
             precautionFa = "سرعت را بر اساس سطح انرژی روزانه تنظیم کنید.",
             precautionEn = "Keep steps small and controlled.",
             affectedZones = emptyList(),
-            poseKey = PoseKey.JUMPING_JACK,
+            poseKey = PoseKey.STEP_TOUCH,
             searchKeywordsFa = listOf("سبک", "بدون پرش", "بدون فشار به زانو", "کاردیو", "ریکاوری", "مبتدی")
         ),
         ExerciseItem(

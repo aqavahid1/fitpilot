@@ -41,8 +41,14 @@ fun FitoCoachScreen(
     voiceSettings: VoiceSettings,
     voiceCoach: VoiceCoachManager,
     strings: Str,
+    activeMemoryCount: Int = 0,
+    persistentMemoryEnabled: Boolean = true,
+    lastMemorySavedNote: String? = null,
+    onStartNewChat: () -> Unit = {},
+    onOpenMemorySettings: () -> Unit = {},
     onAskFito: (String) -> Unit,
-    onUpdateVoiceSettings: (VoiceSettings) -> Unit
+    onUpdateVoiceSettings: (VoiceSettings) -> Unit,
+    onGenerateWorkoutCard: (() -> Unit)? = null
 ) {
     val isFa = strings.isFa
     val isBusy = aiState is AiUiState.Loading || aiState is AiUiState.Streaming
@@ -94,7 +100,7 @@ fun FitoCoachScreen(
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (isFa) "فیتو — مربی فیت پایلوت" else "Fito — Fit Pilot Coach",
+                            text = if (isFa) "فیتو — مربی هوشمند اسمارت‌فیت" else "Fito — SmartFit Coach",
                             style = MaterialTheme.typography.titleMedium,
                             color = PrimaryBlue
                         )
@@ -118,6 +124,64 @@ fun FitoCoachScreen(
                             tint = PrimaryBlue
                         )
                     }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AssistChip(
+                        onClick = onOpenMemorySettings,
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Psychology,
+                                contentDescription = null,
+                                tint = if (persistentMemoryEnabled) PrimaryBlue else MutedNavyText,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        label = {
+                            Text(
+                                text = if (persistentMemoryEnabled) {
+                                    if (isFa) "حافظه فعال ($activeMemoryCount)" else "Memory On ($activeMemoryCount)"
+                                } else {
+                                    if (isFa) "حافظه خاموش" else "Memory Off"
+                                },
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        },
+                        modifier = Modifier.testTag("fito_memory_chip")
+                    )
+                    if (onGenerateWorkoutCard != null) {
+                        AssistChip(
+                            onClick = onGenerateWorkoutCard,
+                            leadingIcon = {
+                                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = PrimaryBlue, modifier = Modifier.size(16.dp))
+                            },
+                            label = {
+                                Text(if (isFa) "کارت تمرین" else "Build Plan", style = MaterialTheme.typography.labelSmall)
+                            },
+                            modifier = Modifier.testTag("fito_build_workout_card_btn")
+                        )
+                    }
+                    Spacer(Modifier.weight(1f))
+                    AssistChip(
+                        onClick = onStartNewChat,
+                        enabled = !isBusy && chatHistory.isNotEmpty(),
+                        leadingIcon = {
+                            Icon(Icons.Default.AddComment, contentDescription = null, tint = PrimaryBlue, modifier = Modifier.size(16.dp))
+                        },
+                        label = {
+                            Text(if (isFa) "گفت‌وگوی جدید" else "New Chat", style = MaterialTheme.typography.labelSmall)
+                        },
+                        modifier = Modifier.testTag("fito_new_chat_btn")
+                    )
+                }
+                if (!lastMemorySavedNote.isNullOrBlank()) {
+                    FitPilotStatusBanner(
+                        tone = BannerTone.SUCCESS,
+                        message = lastMemorySavedNote
+                    )
                 }
             }
 
@@ -232,8 +296,8 @@ fun FitoCoachScreen(
                             Box(
                                 modifier = Modifier
                                     .background(
-                                        if (turn.isUser) Brush.linearGradient(listOf(PrimaryBlue, SecondaryPurple))
-                                        else Brush.linearGradient(listOf(SurfaceWhite, SurfaceWhite))
+                                        if (turn.isUser) Brush.linearGradient(listOf(PrimaryBlue, PrimaryBlueDeep))
+                                        else Brush.linearGradient(listOf(BackgroundSubtle, BackgroundSubtle))
                                     )
                                     .padding(12.dp)
                             ) {

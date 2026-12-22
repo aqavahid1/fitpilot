@@ -81,22 +81,34 @@ class CryptoManager(private val context: Context) {
         }
     }
 
-    fun decryptLocal(cipherText: String): String {
-        if (cipherText.isEmpty()) return ""
-        if (!cipherText.startsWith("ENC1:")) return cipherText
+    fun decryptLocal(cipherText: String): String =
+        decryptLocalResult(cipherText).getOrDefault("")
+
+    fun decryptLocalResult(cipherText: String): Result<String> {
+        if (cipherText.isEmpty()) return Result.success("")
+        if (!cipherText.startsWith("ENC1:")) return Result.success(cipherText)
         return try {
             val raw = Base64.decode(cipherText.removePrefix("ENC1:"), Base64.NO_WRAP)
+            if (raw.isEmpty()) {
+                return Result.failure(IllegalArgumentException("CORRUPT_CIPHERTEXT_EMPTY"))
+            }
             val buffer = ByteBuffer.wrap(raw)
             val ivSize = buffer.get().toInt() and 0xFF
+            if (ivSize <= 0 || ivSize > buffer.remaining()) {
+                return Result.failure(IllegalArgumentException("CORRUPT_CIPHERTEXT_IV"))
+            }
             val iv = ByteArray(ivSize)
             buffer.get(iv)
             val encrypted = ByteArray(buffer.remaining())
+            if (encrypted.isEmpty()) {
+                return Result.failure(IllegalArgumentException("CORRUPT_CIPHERTEXT_PAYLOAD"))
+            }
             buffer.get(encrypted)
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, getOrCreateDeviceKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
-            String(cipher.doFinal(encrypted), Charsets.UTF_8)
-        } catch (_: Exception) {
-            ""
+            Result.success(String(cipher.doFinal(encrypted), Charsets.UTF_8))
+        } catch (e: Exception) {
+            Result.failure(e)
         }
     }
 
@@ -122,7 +134,7 @@ class CryptoManager(private val context: Context) {
 
     fun decryptBackupWithPassword(payload: String, password: String): String {
         val trimmed = payload.trim()
-        require(trimmed.startsWith(BACKUP_HEADER)) { "Invalid Fit Pilot backup format." }
+        require(trimmed.startsWith(BACKUP_HEADER)) { "Invalid SmartFit backup format." }
         val raw = Base64.decode(trimmed.removePrefix(BACKUP_HEADER), Base64.NO_WRAP)
         val buffer = ByteBuffer.wrap(raw)
         val salt = ByteArray(SALT_BYTES)

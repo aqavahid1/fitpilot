@@ -44,7 +44,8 @@ data class FitPilotSnapshot(
     val injuries: List<DecryptedInjury> = emptyList(),
     val challenges: List<ChallengeEntity> = emptyList(),
     val notificationSettings: NotificationSettings = NotificationSettings(),
-    val voiceSettings: VoiceSettings = VoiceSettings()
+    val voiceSettings: VoiceSettings = VoiceSettings(),
+    val onboardingProfile: SmartFitOnboardingProfile = SmartFitOnboardingProfile()
 ) {
     val todayEpochDay: Long get() = currentLocalEpochDay()
 
@@ -85,6 +86,8 @@ class FitPilotRepository(
     private val activityDao = db.dailyActivityDao()
     private val injuryDao = db.injuryRecordDao()
     private val challengeDao = db.challengeDao()
+    val memoryRepo = FitoMemoryRepository(db, prefs, crypto)
+    val personalizedWorkoutRepo = PersonalizedWorkoutRepository(db)
 
     val scheduleApprovedFlow: Flow<Boolean> = prefs.scheduleApproved
 
@@ -106,16 +109,18 @@ class FitPilotRepository(
             injuryDao.observeAll(),
             challengeDao.observeAll(),
             prefs.notificationSettings,
-            prefs.voiceSettings
+            prefs.voiceSettings,
+            prefs.onboardingProfile
         ) { flows: Array<Any?> ->
             @Suppress("UNCHECKED_CAST")
-            Tuple6(
+            Tuple7(
                 flows[0] as List<WaterLogEntity>,
                 flows[1] as List<DailyActivityEntity>,
                 flows[2] as List<InjuryRecordEntity>,
                 flows[3] as List<ChallengeEntity>,
                 flows[4] as NotificationSettings,
-                flows[5] as VoiceSettings
+                flows[5] as VoiceSettings,
+                flows[6] as SmartFitOnboardingProfile
             )
         }
     ) { part1, part2 ->
@@ -135,7 +140,8 @@ class FitPilotRepository(
             injuries = decryptedInjuries,
             challenges = part2.fourth,
             notificationSettings = part2.fifth,
-            voiceSettings = part2.sixth
+            voiceSettings = part2.sixth,
+            onboardingProfile = part2.seventh
         )
     }
 
@@ -148,10 +154,11 @@ class FitPilotRepository(
         activityLevel: String,
         availableMinutesPerDay: Int,
         language: String,
-        measurements: BodyMeasurements
+        measurements: BodyMeasurements,
+        onboardingProfile: SmartFitOnboardingProfile = SmartFitOnboardingProfile()
     ) {
         // Strictly block under-18 profile creation or retention
-        require(ageYears >= 18) { "Fit Pilot is strictly for adults aged 18 and above." }
+        require(ageYears >= 18) { "SmartFit is strictly for adults aged 18 and above." }
 
         val calorieTarget = when (goal) {
             "FAT_LOSS" -> 1850
@@ -167,7 +174,7 @@ class FitPilotRepository(
             val profile = UserProfileEntity(
                 id = 1,
                 name = name.trim().ifBlank { "Athlete" },
-                ageConfirmed18Plus = true,
+                ageConfirmed18Plus = false,
                 ageYears = ageYears,
                 goal = goal,
                 experience = experience,
@@ -201,6 +208,11 @@ class FitPilotRepository(
             seedDefaultPlansIfEmpty()
             seedChallengesIfEmpty()
         }
+        prefs.updateOnboardingProfile(onboardingProfile)
+    }
+
+    suspend fun updateOnboardingProfile(profile: SmartFitOnboardingProfile) {
+        prefs.updateOnboardingProfile(profile)
     }
 
     suspend fun updateLanguage(language: String) {
@@ -656,7 +668,7 @@ class FitPilotRepository(
         val challenges = challengeDao.getAllOnce()
 
         return JSONObject().apply {
-            put("app", "Fit Pilot")
+            put("app", "SmartFit")
             put("exportedAt", System.currentTimeMillis())
             if (profile != null) {
                 put("profile", JSONObject().apply {
@@ -785,6 +797,8 @@ class FitPilotRepository(
                 }
             })
             put("challengesCount", challenges.size)
+            val ownerKey = prefs.getMemorySettingsOnce().activeMemoryOwnerKey
+            put("fitoMemory", memoryRepo.exportOwnerMemoriesJson(ownerKey))
         }.toString(2)
     }
 
@@ -797,8 +811,9 @@ class FitPilotRepository(
         val jsonStr = crypto.decryptBackupWithPassword(payload, password)
         val root = JSONObject(jsonStr)
         val profJson = root.optJSONObject("profile") ?: error("Backup missing profile.")
-        require(profJson.optBoolean("ageConfirmed18Plus", false) && profJson.optInt("ageYears", 0) >= 18) {
-            "Adult 18+ verification required."
+        val restoredAgeConfirmed = profJson.optBoolean("ageConfirmed18Plus", false)
+        require(profJson.optInt("ageYears", 0) >= 18) {
+            "Adult 18+ requirement not met."
         }
 
         val measurements = BodyMeasurements(
@@ -823,7 +838,7 @@ class FitPilotRepository(
                 UserProfileEntity(
                     id = 1,
                     name = profJson.optString("name", "User"),
-                    ageConfirmed18Plus = true,
+                    ageConfirmed18Plus = restoredAgeConfirmed,
                     ageYears = profJson.optInt("ageYears", 25),
                     goal = profJson.optString("goal", "GENERAL_WELLNESS"),
                     experience = profJson.optString("experience", "BEGINNER"),
@@ -982,10 +997,13 @@ class FitPilotRepository(
                     )
                 }
             }
+            val ownerKey = prefs.getMemorySettingsOnce().activeMemoryOwnerKey
+            memoryRepo.restoreOwnerMemoriesJson(ownerKey, root.optJSONObject("fitoMemory"))
         }
     }
 
     suspend fun deleteAllUserData() {
+        val ownerKey = prefs.getMemorySettingsOnce().activeMemoryOwnerKey
         profileDao.clearAll()
         weightDao.clearAll()
         planDao.clearAll()
@@ -995,6 +1013,8 @@ class FitPilotRepository(
         activityDao.clearAll()
         injuryDao.clearAll()
         challengeDao.clearAll()
+        memoryRepo.clearAllMemoriesForOwner(ownerKey)
+        personalizedWorkoutRepo.clearForOwner(ownerKey)
         prefs.clearAll()
     }
 
@@ -1027,5 +1047,7 @@ class FitPilotRepository(
     }
 
     private data class Tuple5<A, B, C, D, E>(val first: A, val second: B, val third: C, val fourth: D, val fifth: E)
-    private data class Tuple6<A, B, C, D, E, F>(val first: A, val second: B, val third: C, val fourth: D, val fifth: E, val sixth: F)
+    private data class Tuple7<A, B, C, D, E, F, G>(
+        val first: A, val second: B, val third: C, val fourth: D, val fifth: E, val sixth: F, val seventh: G
+    )
 }

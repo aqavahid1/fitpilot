@@ -3,22 +3,26 @@ package com.fitpilot.fitness.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.fitpilot.fitness.data.local.MemorySettings
 import com.fitpilot.fitness.data.local.NotificationSettings
 import com.fitpilot.fitness.data.repository.BodyMeasurements
+import com.fitpilot.fitness.data.repository.DecryptedConversation
+import com.fitpilot.fitness.data.repository.DecryptedFitoMemory
+import com.fitpilot.fitness.data.repository.DecryptedWorkoutMemory
 import com.fitpilot.fitness.data.repository.FitPilotSnapshot
 import com.fitpilot.fitness.i18n.AppLang
 import com.fitpilot.fitness.i18n.Str
@@ -39,7 +43,18 @@ fun ProfileScreen(
     onExportPlainJson: suspend () -> String,
     onExportEncrypted: suspend (String) -> String,
     onRestoreEncrypted: suspend (String, String) -> Unit,
-    onDeleteAllData: () -> Unit
+    onDeleteAllData: () -> Unit,
+    memorySettings: MemorySettings = MemorySettings(),
+    activeMemories: List<DecryptedFitoMemory> = emptyList(),
+    allMemories: List<DecryptedFitoMemory> = emptyList(),
+    conversations: List<DecryptedConversation> = emptyList(),
+    workoutMemories: List<DecryptedWorkoutMemory> = emptyList(),
+    onUpdateMemorySettings: (MemorySettings) -> Unit = {},
+    onAddMemory: (String, String, String, String, Boolean) -> Unit = { _, _, _, _, _ -> },
+    onEditMemory: (Long, String, String) -> Unit = { _, _, _ -> },
+    onDeleteMemory: (Long) -> Unit = {},
+    onClearConversationMemory: () -> Unit = {},
+    onClearAllMemories: () -> Unit = {}
 ) {
     val profile = snapshot.profile ?: return
     val isFa = strings.isFa
@@ -53,15 +68,19 @@ fun ProfileScreen(
     var stepGoal by remember(profile.dailyStepGoal) { mutableStateOf(profile.dailyStepGoal.toString()) }
     var savedBanner by remember { mutableStateOf(false) }
 
-    ResponsiveContentContainer(modifier = Modifier.background(BackgroundLight)) {
+    val levelProgress = ((profile.xp % 200) / 200f).coerceIn(0.08f, 1f)
+    val bestDurationMin = (snapshot.workoutLogs.maxOfOrNull { it.durationSeconds } ?: 0) / 60
+    val bestCalories = snapshot.workoutLogs.maxOfOrNull { it.estimatedCalories } ?: 0
+
+    ResponsiveContentContainer(modifier = Modifier.background(CanvasOffWhite)) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 104.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // 1. Language & Identity
+            // 1. GORDOL PROFILE HERO CARD: Circular Level Ring + Name + 3 Soft-Gray Stat Tiles
             item {
-                FitPilotCard {
+                FitPilotCard(containerColor = SurfaceWhite, borderColor = BorderBlueTint) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -70,121 +89,137 @@ fun ProfileScreen(
                         Row(
                             modifier = Modifier.weight(1f),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            FitoAnimatedAvatar(
-                                size = 50.dp,
-                                mood = FitoMood.COACHING,
-                                animateJumpWave = false
-                            )
+                            GordolMiniProgressRing(
+                                progress = levelProgress,
+                                ringColor = PrimaryBlue,
+                                trackColor = PrimaryBlueSoft,
+                                sizeDp = 62.dp,
+                                strokeWidthDp = 6.dp
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(
+                                        text = if (isFa) "سطح" else "LV",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MutedNavyText
+                                    )
+                                    Text(
+                                        text = toLocaleDigits(profile.level, isFa),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = PrimaryBlue
+                                    )
+                                }
+                            }
                             Column {
                                 Text(
-                                    text = "${profile.name} (${profile.ageYears}+)",
+                                    text = "${profile.name} (${toLocaleDigits(profile.ageYears, isFa)}+)",
                                     style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
                                     color = DarkNavyText
                                 )
                                 Text(
-                                    text = "Lv.${profile.level} • ${profile.xp} XP",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = SecondaryPurple
+                                    text = if (isFa) "اسمارت‌فیت • مربی فیتو" else "SmartFit • Coach Fito",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MutedNavyText
                                 )
                             }
                         }
                         FilledTonalButton(
                             onClick = { onSwitchLanguage(if (activeLang == AppLang.FA) AppLang.EN else AppLang.FA) },
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = BackgroundSubtle,
+                                contentColor = DarkNavyText
+                            ),
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("profile_language_toggle")
                         ) {
                             Icon(Icons.Default.Language, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(if (isFa) "English" else "فارسی")
+                            Spacer(Modifier.width(4.dp))
+                            Text(if (isFa) "EN" else "فارسی")
                         }
                     }
 
-                    HorizontalDivider(color = PrimaryBlueSoft)
+                    // 3 inner soft-gray stat tiles (`XP | چالش فعال | جلسه تمرین`)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ProfileInnerTile(toLocaleDigits(profile.xp, isFa), "XP", Modifier.weight(1f))
+                        ProfileInnerTile(toLocaleDigits(snapshot.challenges.count { !it.completed }, isFa), if (isFa) "چالش فعال" else "Challenges", Modifier.weight(1f))
+                        ProfileInnerTile(toLocaleDigits(snapshot.workoutLogs.size, isFa), if (isFa) "جلسه تمرین" else "Workouts", Modifier.weight(1f))
+                    }
+                }
+            }
 
+            // 2. Personal Records Card (`رکوردها`)
+            item {
+                FitPilotCard {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier.size(46.dp).clip(CircleShape).background(OrangeWarningSoft),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.EmojiEvents, contentDescription = null, tint = OrangeWarning, modifier = Modifier.size(24.dp))
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(if (isFa) "رکوردها" else "Personal Records", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = DarkNavyText)
+                            Text(
+                                text = if (snapshot.workoutLogs.isEmpty()) {
+                                    if (isFa) "اولین تمرینت رو بزن تا رکوردها ثبت شن." else "Complete your first workout to set records."
+                                } else {
+                                    if (isFa) "طولانی‌ترین: ${toLocaleDigits(bestDurationMin, true)} دقیقه • بیشترین کالری: ${toLocaleDigits(bestCalories, true)} kcal"
+                                    else "Longest: ${bestDurationMin}m • Top burn: $bestCalories kcal"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MutedNavyText
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 3. Personal Info & Goals Card
+            item {
+                FitPilotCard {
                     FitPilotSectionHeader(
                         title = if (isFa) "اطلاعات فردی و اهداف روزانه" else "Personal Info & Daily Goals",
                         icon = Icons.Default.Person,
                         tint = PrimaryBlue
                     )
-
                     OutlinedTextField(
                         value = name,
                         onValueChange = { name = it; savedBanner = false },
                         label = { Text(strings.yourNameLabel) },
                         singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = weightText,
-                            onValueChange = { weightText = it; savedBanner = false },
-                            label = { Text(if (isFa) "وزن (kg)" else "Weight (kg)") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        OutlinedTextField(
-                            value = heightText,
-                            onValueChange = { heightText = it; savedBanner = false },
-                            label = { Text(if (isFa) "قد (cm)" else "Height (cm)") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        OutlinedTextField(
-                            value = waistText,
-                            onValueChange = { waistText = it; savedBanner = false },
-                            label = { Text(if (isFa) "کمر (cm)" else "Waist (cm)") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
+                        OutlinedTextField(weightText, { weightText = it; savedBanner = false }, label = { Text(if (isFa) "وزن (kg)" else "Weight") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1f))
+                        OutlinedTextField(heightText, { heightText = it; savedBanner = false }, label = { Text(if (isFa) "قد (cm)" else "Height") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1f))
+                        OutlinedTextField(waistText, { waistText = it; savedBanner = false }, label = { Text(if (isFa) "کمر (cm)" else "Waist") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1f))
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = calorieGoal,
-                            onValueChange = { calorieGoal = it.filter(Char::isDigit); savedBanner = false },
-                            label = { Text(if (isFa) "هدف کالری" else "Kcal Goal") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        OutlinedTextField(
-                            value = waterGoal,
-                            onValueChange = { waterGoal = it.filter(Char::isDigit); savedBanner = false },
-                            label = { Text(if (isFa) "آب (ml)" else "Water (ml)") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        OutlinedTextField(
-                            value = stepGoal,
-                            onValueChange = { stepGoal = it.filter(Char::isDigit); savedBanner = false },
-                            label = { Text(if (isFa) "گام روزانه" else "Steps") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
+                        OutlinedTextField(calorieGoal, { calorieGoal = it.filter(Char::isDigit); savedBanner = false }, label = { Text(if (isFa) "هدف کالری" else "Kcal") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
+                        OutlinedTextField(waterGoal, { waterGoal = it.filter(Char::isDigit); savedBanner = false }, label = { Text(if (isFa) "آب (ml)" else "Water") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
+                        OutlinedTextField(stepGoal, { stepGoal = it.filter(Char::isDigit); savedBanner = false }, label = { Text(if (isFa) "گام" else "Steps") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
                     }
-
                     if (savedBanner) {
                         FitPilotStatusBanner(
                             tone = BannerTone.SUCCESS,
-                            message = if (isFa) "تغییرات پروفایل با موفقیت ذخیره و رمزنگاری شد." else "Profile changes saved and encrypted locally."
+                            message = if (isFa) "تغییرات پروفایل ذخیره و رمزنگاری شد." else "Profile changes saved locally."
                         )
                     }
-
-                    Button(
+                    GordolDarkPillButton(
+                        text = if (isFa) "ذخیره تغییرات پروفایل" else "Save Profile Changes",
+                        icon = Icons.Default.Save,
                         onClick = {
                             onSaveProfile(
-                                name,
-                                profile.goal,
-                                profile.experience,
-                                profile.lifestyle,
+                                name, profile.goal, profile.experience, profile.lifestyle,
                                 profile.availableMinutesPerDay,
                                 calorieGoal.toIntOrNull() ?: profile.dailyCalorieGoal,
                                 waterGoal.toIntOrNull() ?: profile.dailyWaterGoalMl,
@@ -197,33 +232,35 @@ fun ProfileScreen(
                             )
                             savedBanner = true
                         },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                    ) {
-                        Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(if (isFa) "ذخیره تغییرات پروفایل" else "Save Profile Changes")
-                    }
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
 
-            // 2. Injury & Pain Safety Center
+            // 4. Injury & Pain Safety Center
             item {
-                InjurySafetySection(
-                    snapshot = snapshot,
+                InjurySafetySection(snapshot, strings, onSaveInjury, onDeleteInjury)
+            }
+
+            // 5. Fito Persistent Memory Management
+            item {
+                MemoryManagementSection(
+                    memorySettings = memorySettings,
+                    activeMemories = activeMemories,
+                    allMemories = allMemories,
+                    conversations = conversations,
+                    workoutMemories = workoutMemories,
                     strings = strings,
-                    onSaveInjury = onSaveInjury,
-                    onDeleteInjury = onDeleteInjury
+                    onUpdateMemorySettings = onUpdateMemorySettings,
+                    onAddMemory = onAddMemory,
+                    onEditMemory = onEditMemory,
+                    onDeleteMemory = onDeleteMemory,
+                    onClearConversationMemory = onClearConversationMemory,
+                    onClearAllMemories = onClearAllMemories
                 )
             }
 
-            // 3. Weekly & Monthly Reports + Challenges
-            item {
-                ReportsAndChallengesSection(snapshot = snapshot, strings = strings)
-            }
-
-            // 4. Notifications & Encrypted Local Storage / Backup
+            // 6. Notifications & Encrypted Local Backup
             item {
                 NotificationsAndPrivacySection(
                     snapshot = snapshot,
@@ -236,6 +273,20 @@ fun ProfileScreen(
                     onDeleteAllData = onDeleteAllData
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun ProfileInnerTile(value: String, label: String, modifier: Modifier = Modifier) {
+    Surface(shape = RoundedCornerShape(18.dp), color = BackgroundSubtle, modifier = modifier) {
+        Column(
+            modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = DarkNavyText)
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MutedNavyText)
         }
     }
 }

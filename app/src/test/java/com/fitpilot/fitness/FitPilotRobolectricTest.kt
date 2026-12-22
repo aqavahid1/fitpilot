@@ -78,7 +78,7 @@ class FitPilotRobolectricTest {
     @Test
     fun `package name and official app names are configured cleanly`() {
         assertEquals("com.fitpilot.fitness", context.packageName)
-        assertEquals("Fit Pilot", context.getString(R.string.app_name))
+        assertEquals("SmartFit", context.getString(R.string.app_name))
         assertFalse(context.getString(R.string.app_name).contains("AI", ignoreCase = true))
     }
 
@@ -224,7 +224,7 @@ class FitPilotRobolectricTest {
         val restored = repo.snapshotFlow.first()
         assertEquals("Sara", restored.profile?.name)
         assertEquals(165, restored.profile?.xp)
-        assertEquals("sky_runner", restored.profile?.selectedOutfitId)
+        assertEquals("starter_blue", restored.profile?.legacyCoachOutfitId)
         assertTrue(restored.profile?.unlockedBadgesCsv.orEmpty().contains("hydration_hero"))
         assertEquals(4321, restored.todayActivity.steps)
         assertEquals(15, restored.todayActivity.cardioMinutes)
@@ -397,7 +397,7 @@ class FitPilotRobolectricTest {
     }
 
     @Test
-    fun `onboarding UI blocks under 18 and switches RTL and LTR`() {
+    fun `onboarding UI omits 18 plus checkbox and switches RTL and LTR`() {
         var currentLang = AppLang.FA
         composeRule.setContent {
             FitPilotTheme(isRtl = currentLang.isRtl) {
@@ -405,20 +405,22 @@ class FitPilotRobolectricTest {
                     activeLang = currentLang,
                     strings = Str(currentLang),
                     onLanguageChange = { currentLang = it },
-                    onComplete = { _, _, _, _, _, _, _, _ -> }
+                    onComplete = { _, _, _, _, _, _, _, _, _, _, _, _ -> }
                 )
             }
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("onboarding_age_input").performScrollTo().performTextReplacement("16")
-        composeRule.onNodeWithTag("onboarding_18_checkbox").performScrollTo().performClick()
-        composeRule.onNodeWithTag("onboarding_step0_next").performScrollTo().performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("underage_blocked_banner").performScrollTo().assertIsDisplayed()
+        composeRule.onAllNodesWithTag("onboarding_18_checkbox").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("underage_blocked_banner").assertCountEquals(0)
 
-        composeRule.onNodeWithTag("onboarding_language_toggle").performScrollTo().performClick()
+        composeRule.onNodeWithTag("onboarding_language_toggle").performClick()
         composeRule.waitForIdle()
         assertEquals(AppLang.EN, currentLang)
+
+        composeRule.onNodeWithTag("onboarding_step0_next").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("onboarding_step1_next").assertIsDisplayed()
+        composeRule.onAllNodesWithTag("underage_blocked_banner").assertCountEquals(0)
     }
 
     @Test
@@ -459,6 +461,8 @@ class FitPilotRobolectricTest {
         composeRule.onNodeWithTag("workout_pause_resume").assertTextContains("Resume", substring = true)
 
         composeRule.onNodeWithTag("finish_workout_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("workout_completion_done").assertIsDisplayed().performClick()
         assertTrue(completedSeconds >= 30)
     }
 

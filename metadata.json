@@ -1,6 +1,6 @@
 {
-  "name": "Fit Pilot",
-  "description": "Fit Pilot (فیت پایلوت) — Personal home fitness, nutrition, yoga, injury safety, and Fito AI coaching with bilingual Persian RTL and English LTR support.",
+  "name": "SmartFit",
+  "description": "SmartFit (اسمارت‌فیت) — Personal home fitness, nutrition, yoga, injury safety, challenges, and Fito AI coaching with Persian RTL and English LTR support.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

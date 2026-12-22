@@ -44,6 +44,10 @@ fun WorkoutsScreen(
     scheduleApproved: Boolean = false,
     initialPlanToRun: WorkoutPlanEntity? = null,
     onConsumeInitialPlan: () -> Unit,
+    initialGeneratedWorkoutToRun: PersonalizedWorkoutCardData? = null,
+    onConsumeInitialGeneratedWorkout: () -> Unit = {},
+    onGeneratedWorkoutProgress: (Long, List<PrescribedExercise>) -> Unit = { _, _ -> },
+    onCompleteGeneratedWorkout: (PersonalizedWorkoutCardData, Int, String, Int, List<PrescribedExercise>, List<DiscomfortReportItem>) -> Unit = { _, _, _, _, _, _ -> },
     onSavePlan: (Long?, String, String, String, String, Int, List<String>) -> Unit,
     onDuplicatePlan: (WorkoutPlanEntity) -> Unit,
     onDeletePlan: (Long) -> Unit,
@@ -56,29 +60,62 @@ fun WorkoutsScreen(
     var selectedTab by rememberSaveable { mutableIntStateOf(0) } // 0=Plans, 1=Library, 2=Yoga, 3=Cardio, 4=History
     var tutorialExercise by remember { mutableStateOf<ExerciseItem?>(null) }
     var activePlan by remember { mutableStateOf<WorkoutPlanEntity?>(null) }
+    var activeGeneratedWorkout by remember { mutableStateOf<PersonalizedWorkoutCardData?>(null) }
+    var detailsPlan by remember { mutableStateOf<WorkoutPlanEntity?>(null) }
     var editingPlan by remember { mutableStateOf<WorkoutPlanEntity?>(null) }
     var showCreateDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(initialPlanToRun) {
         if (initialPlanToRun != null) {
+            activeGeneratedWorkout = null
             activePlan = initialPlanToRun
             onConsumeInitialPlan()
         }
     }
 
+    LaunchedEffect(initialGeneratedWorkoutToRun) {
+        if (initialGeneratedWorkoutToRun != null) {
+            activeGeneratedWorkout = initialGeneratedWorkoutToRun
+            activePlan = initialGeneratedWorkoutToRun.toWorkoutPlanEntity()
+            onConsumeInitialGeneratedWorkout()
+        }
+    }
+
     if (activePlan != null) {
-        BackHandler { activePlan = null }
+        BackHandler {
+            activePlan = null
+            activeGeneratedWorkout = null
+        }
         ActiveWorkoutScreen(
             plan = activePlan!!,
             snapshot = snapshot,
             repo = repo,
             strings = strings,
             onOpenTutorial = { tutorialExercise = it },
-            onCancel = { activePlan = null },
+            onCancel = {
+                activePlan = null
+                activeGeneratedWorkout = null
+            },
             onFinish = { durationSec, setsJson, fatigue, rescheduled ->
                 val p = activePlan!!
                 onCompleteWorkout(p.id, p.titleFa, p.titleEn, p.category, durationSec, setsJson, fatigue, rescheduled)
                 activePlan = null
+                activeGeneratedWorkout = null
+            },
+            generatedWorkout = activeGeneratedWorkout,
+            onGeneratedProgress = { exProgress ->
+                activeGeneratedWorkout?.let { onGeneratedWorkoutProgress(it.id, exProgress) }
+            },
+            onFinishGenerated = { durationSec, setsJson, fatigue, exProgress, discomforts ->
+                val gw = activeGeneratedWorkout
+                if (gw != null) {
+                    onCompleteGeneratedWorkout(gw, durationSec, setsJson, fatigue, exProgress, discomforts)
+                }
+                activePlan = null
+                activeGeneratedWorkout = null
+            },
+            onAskFitoDiscomfort = { prompt ->
+                onAskFito(prompt)
             }
         )
         if (tutorialExercise != null) {
@@ -94,7 +131,7 @@ fun WorkoutsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(BackgroundLight)
+            .background(CanvasOffWhite)
     ) {
         SecondaryScrollableTabRow(
             selectedTabIndex = selectedTab,
@@ -126,6 +163,7 @@ fun WorkoutsScreen(
                     strings = strings,
                     scheduleApproved = scheduleApproved,
                     onStartPlan = { activePlan = it },
+                    onInspectPlan = { detailsPlan = it },
                     onCreatePlan = { editingPlan = null; showCreateDialog = true },
                     onEditPlan = { editingPlan = it; showCreateDialog = true },
                     onDuplicatePlan = onDuplicatePlan,
@@ -168,6 +206,22 @@ fun WorkoutsScreen(
         )
     }
 
+    if (detailsPlan != null) {
+        DailyWorkoutDetailsDialog(
+            plan = detailsPlan!!,
+            isFa = isFa,
+            onDismiss = { detailsPlan = null },
+            onStartWorkout = {
+                val p = detailsPlan!!
+                detailsPlan = null
+                activePlan = p
+            },
+            onInspectExercise = { ex ->
+                tutorialExercise = ex
+            }
+        )
+    }
+
     if (showCreateDialog) {
         PlanEditorDialog(
             existing = editingPlan,
@@ -188,6 +242,7 @@ private fun PlansTab(
     strings: Str,
     scheduleApproved: Boolean,
     onStartPlan: (WorkoutPlanEntity) -> Unit,
+    onInspectPlan: (WorkoutPlanEntity) -> Unit,
     onCreatePlan: () -> Unit,
     onEditPlan: (WorkoutPlanEntity) -> Unit,
     onDuplicatePlan: (WorkoutPlanEntity) -> Unit,
@@ -201,7 +256,7 @@ private fun PlansTab(
     var expandedPlanId by rememberSaveable { mutableStateOf<Long?>(snapshot.workoutPlans.firstOrNull()?.id) }
 
     LazyColumn(
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 104.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
@@ -210,31 +265,36 @@ private fun PlansTab(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                AssistChip(
-                    onClick = {},
-                    leadingIcon = { Icon(Icons.Default.Home, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                    label = { Text(strings.noEquipmentBadge) }
+                SmartFitChip(
+                    label = strings.noEquipmentBadge,
+                    containerColor = PrimaryBlueSoft,
+                    contentColor = PrimaryBlueDeep,
+                    icon = Icons.Default.Home
                 )
-                Button(
+                GordolDarkPillButton(
+                    text = strings.createPlan,
+                    icon = Icons.Default.Add,
                     onClick = onCreatePlan,
                     modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
+                        .height(48.dp)
                         .testTag("create_plan_button")
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(strings.createPlan)
-                }
+                )
             }
         }
 
         item {
-            WeeklyWorkoutJourney(
+            SerpentineWeeklyRouteCard(
                 selectedDay = selectedWeekday,
                 logs = snapshot.workoutLogs,
                 todayEpochDay = snapshot.todayEpochDay,
                 isFa = isFa,
-                onSelectDay = { selectedWeekday = it }
+                onSelectDay = { selectedWeekday = it },
+                onStartSelectedDay = {
+                    val dayPlan = snapshot.workoutPlans.firstOrNull { plan ->
+                        plan.scheduledDaysCsv.split(",").mapNotNull { it.trim().toIntOrNull() }.contains(selectedWeekday)
+                    } ?: snapshot.workoutPlans.firstOrNull()
+                    if (dayPlan != null) onInspectPlan(dayPlan)
+                }
             )
         }
 
@@ -435,23 +495,32 @@ private fun PlansTab(
             }
         } else {
             items(snapshot.workoutPlans, key = { it.id }) { plan ->
-                FitPilotCard {
+                FitPilotCard(
+                    modifier = Modifier.clickable { onInspectPlan(plan) }
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
                                 text = if (isFa) plan.titleFa else plan.titleEn,
                                 style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
                                 color = DarkNavyText
                             )
-                            Text(
-                                text = "${plan.durationMinutes} ${if (isFa) "دقیقه" else "min"} • ${plan.difficulty}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MutedNavyText
-                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                SmartFitChip(
+                                    label = "${plan.durationMinutes} ${if (isFa) "دقیقه" else "min"}",
+                                    icon = Icons.Default.Schedule
+                                )
+                                SmartFitChip(
+                                    label = plan.difficulty,
+                                    containerColor = BackgroundSubtle,
+                                    contentColor = MutedNavyText
+                                )
+                            }
                         }
                         Row {
                             IconButton(onClick = { onDuplicatePlan(plan) }, modifier = Modifier.size(48.dp)) {
@@ -468,16 +537,28 @@ private fun PlansTab(
                         }
                     }
 
-                    Button(
-                        onClick = { onStartPlan(plan) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("start_plan_${plan.id}")
-                    ) {
-                        Icon(Icons.Default.PlayArrow, contentDescription = null)
-                        Spacer(Modifier.width(6.dp))
-                        Text(strings.startWorkout)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = { onInspectPlan(plan) },
+                            modifier = Modifier
+                                .weight(0.9f)
+                                .height(48.dp)
+                        ) {
+                            Icon(Icons.Default.Info, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(if (isFa) "جزئیات" else "Details")
+                        }
+                        Button(
+                            onClick = { onStartPlan(plan) },
+                            modifier = Modifier
+                                .weight(1.3f)
+                                .height(48.dp)
+                                .testTag("start_plan_${plan.id}")
+                        ) {
+                            Icon(Icons.Default.PlayArrow, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text(strings.startWorkout)
+                        }
                     }
                 }
             }
@@ -630,20 +711,43 @@ private fun ExercisesLibraryTab(
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(if (isFa) ex.nameFa else ex.nameEn, style = MaterialTheme.typography.titleSmall, color = DarkNavyText)
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(PrimaryBlueSoft),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.FitnessCenter,
+                                contentDescription = null,
+                                tint = PrimaryBlue,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = if (isFa) ex.nameFa else ex.nameEn,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = DarkNavyText
+                            )
                             Text(
                                 text = if (isFa) ex.targetMusclesFa else ex.targetMusclesEn,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MutedNavyText
                             )
+                            SmartFitChip(
+                                label = if (ex.isTimedSeconds) "${ex.defaultSets} × ${ex.defaultRepsOrSec}s" else "${ex.defaultSets} × ${ex.defaultRepsOrSec}",
+                                containerColor = BackgroundSubtle,
+                                contentColor = PrimaryBlueDeep
+                            )
                         }
-                        Spacer(Modifier.width(8.dp))
                         AssistChip(
                             onClick = { onSelectExercise(ex) },
-                            label = { Text(if (isFa) "آموزش ۳بعدی" else "Tutorial") }
+                            label = { Text(if (isFa) "آموزش" else "Guide") }
                         )
                     }
                 }
@@ -676,7 +780,7 @@ private fun YogaTab(
                 borderColor = SecondaryPurple.copy(alpha = 0.28f)
             ) {
                 FitPilotSectionHeader(
-                    title = if (isFa) "استودیو یوگا و انعطاف فیت پایلوت" else "Fit Pilot Yoga & Mobility Studio",
+                    title = if (isFa) "استودیو یوگا و انعطاف اسمارت‌فیت" else "SmartFit Yoga & Mobility Studio",
                     icon = Icons.Default.SelfImprovement,
                     tint = SecondaryPurple
                 )

@@ -11,6 +11,8 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import com.fitpilot.fitness.domain.BodyZone
+import com.fitpilot.fitness.domain.ExerciseProp
+import com.fitpilot.fitness.domain.MuscleGroup
 import com.fitpilot.fitness.domain.PoseKey
 import com.fitpilot.fitness.domain.WorkoutCategory
 import com.fitpilot.fitness.ui.theme.*
@@ -246,406 +248,10 @@ fun scalePoseForProportions(pose: FitoBodyPose3D, proportions: FitoProportions):
     )
 }
 
-fun computeFitoExercisePose(poseKey: PoseKey, phase: Float, isMistake: Boolean): FitoBodyPose3D {
-    val p = phase.coerceIn(0f, 1f)
-    val standing = FitoBodyPose3D(
-        pelvis = Vec3(0f, 0.90f, 0f),
-        waist = Vec3(0f, 1.06f, 0f),
-        chest = Vec3(0f, 1.28f, 0.01f),
-        neck = Vec3(0f, 1.44f, 0f),
-        head = Vec3(0f, 1.59f, 0.01f),
-        shoulderL = Vec3(-0.21f, 1.34f, 0f),
-        elbowL = Vec3(-0.26f, 1.06f, -0.02f),
-        wristL = Vec3(-0.25f, 0.80f, 0.03f),
-        shoulderR = Vec3(0.21f, 1.34f, 0f),
-        elbowR = Vec3(0.26f, 1.06f, -0.02f),
-        wristR = Vec3(0.25f, 0.80f, 0.03f),
-        hipL = Vec3(-0.105f, 0.88f, 0f),
-        kneeL = Vec3(-0.115f, 0.48f, 0.01f),
-        ankleL = Vec3(-0.115f, 0.07f, 0f),
-        toeL = Vec3(-0.125f, 0.03f, 0.14f),
-        hipR = Vec3(0.105f, 0.88f, 0f),
-        kneeR = Vec3(0.115f, 0.48f, 0.01f),
-        ankleR = Vec3(0.115f, 0.07f, 0f),
-        toeR = Vec3(0.125f, 0.03f, 0.14f)
-    )
+fun computeFitoExercisePose(poseKey: PoseKey, phase: Float, isMistake: Boolean): FitoBodyPose3D =
+    solveArticulatedExercisePose(poseKey, phase, isMistake)
 
-    return when (poseKey) {
-        PoseKey.SQUAT, PoseKey.WALL_SIT -> {
-            val valgus = if (isMistake) 0.09f * p else -0.02f * p
-            val heelLift = if (isMistake) 0.06f * p else 0f
-            val deep = FitoBodyPose3D(
-                pelvis = Vec3(0f, 0.50f, -0.22f),
-                waist = Vec3(0f, 0.65f, -0.15f),
-                chest = Vec3(0f, 0.84f, -0.03f),
-                neck = Vec3(0f, 0.99f, 0.02f),
-                head = Vec3(0f, 1.13f, 0.06f),
-                shoulderL = Vec3(-0.21f, 0.88f, -0.02f),
-                elbowL = Vec3(-0.19f, 0.78f, 0.23f),
-                wristL = Vec3(-0.12f, 0.86f, 0.44f),
-                shoulderR = Vec3(0.21f, 0.88f, -0.02f),
-                elbowR = Vec3(0.19f, 0.78f, 0.23f),
-                wristR = Vec3(0.12f, 0.86f, 0.44f),
-                hipL = Vec3(-0.12f, 0.49f, -0.21f),
-                kneeL = Vec3(-0.17f + valgus, 0.45f, 0.14f),
-                ankleL = Vec3(-0.15f, 0.07f + heelLift, -0.02f),
-                toeL = Vec3(-0.17f, 0.03f, 0.12f),
-                hipR = Vec3(0.12f, 0.49f, -0.21f),
-                kneeR = Vec3(0.17f - valgus, 0.45f, 0.14f),
-                ankleR = Vec3(0.15f, 0.07f + heelLift, -0.02f),
-                toeR = Vec3(0.17f, 0.03f, 0.12f)
-            )
-            lerpPose(standing, deep, p)
-        }
-
-        PoseKey.LUNGE -> {
-            val kneeCave = if (isMistake) 0.07f * p else 0f
-            val lungeEnd = FitoBodyPose3D(
-                pelvis = Vec3(0f, 0.56f, 0f),
-                waist = Vec3(0f, 0.73f, 0.01f),
-                chest = Vec3(0f, 0.96f, 0.02f),
-                neck = Vec3(0f, 1.12f, 0.02f),
-                head = Vec3(0f, 1.27f, 0.03f),
-                shoulderL = Vec3(-0.21f, 1.01f, 0.01f),
-                elbowL = Vec3(-0.25f, 0.80f, -0.08f),
-                wristL = Vec3(-0.20f, 0.88f, 0.14f),
-                shoulderR = Vec3(0.21f, 1.01f, 0.01f),
-                elbowR = Vec3(0.25f, 0.80f, -0.08f),
-                wristR = Vec3(0.20f, 0.88f, 0.14f),
-                hipL = Vec3(-0.105f, 0.54f, 0.02f),
-                kneeL = Vec3(-0.11f + kneeCave, 0.47f, 0.34f),
-                ankleL = Vec3(-0.11f, 0.07f, 0.33f),
-                toeL = Vec3(-0.11f, 0.03f, 0.47f),
-                hipR = Vec3(0.105f, 0.54f, -0.02f),
-                kneeR = Vec3(0.11f, 0.14f, -0.26f),
-                ankleR = Vec3(0.11f, 0.12f, -0.56f),
-                toeR = Vec3(0.11f, 0.03f, -0.52f)
-            )
-            lerpPose(standing, lungeEnd, p)
-        }
-
-        PoseKey.WARRIOR_TWO -> {
-            val end = FitoBodyPose3D(
-                pelvis = Vec3(0f, 0.64f, 0f),
-                waist = Vec3(0f, 0.81f, 0f),
-                chest = Vec3(0f, 1.03f, 0f),
-                neck = Vec3(0f, 1.19f, 0f),
-                head = Vec3(0.03f, 1.34f, 0.02f),
-                shoulderL = Vec3(-0.21f, 1.08f, 0f),
-                elbowL = Vec3(-0.46f, 1.08f, 0f),
-                wristL = Vec3(-0.70f, 1.08f, 0f),
-                shoulderR = Vec3(0.21f, 1.08f, 0f),
-                elbowR = Vec3(0.46f, 1.08f, 0f),
-                wristR = Vec3(0.70f, 1.08f, 0f),
-                hipL = Vec3(-0.12f, 0.63f, 0f),
-                kneeL = Vec3(-0.42f, 0.45f, 0.03f),
-                ankleL = Vec3(-0.44f, 0.07f, 0f),
-                toeL = Vec3(-0.56f, 0.03f, 0.04f),
-                hipR = Vec3(0.12f, 0.63f, 0f),
-                kneeR = Vec3(0.32f, 0.35f, 0f),
-                ankleR = Vec3(0.54f, 0.07f, 0f),
-                toeR = Vec3(0.56f, 0.03f, 0.10f)
-            )
-            lerpPose(standing, end, 0.55f + 0.45f * p)
-        }
-
-        PoseKey.JUMPING_JACK -> {
-            val jumpY = p * 0.14f
-            val legSpread = 0.115f + p * 0.25f
-            val armAng = (-1.35f + p * 2.65f) // -77deg down to +75deg overhead
-            val upperLen = 0.27f
-            val foreLen = 0.25f
-            val shY = 1.34f + jumpY
-            FitoBodyPose3D(
-                pelvis = Vec3(0f, 0.90f + jumpY, 0f),
-                waist = Vec3(0f, 1.06f + jumpY, 0f),
-                chest = Vec3(0f, 1.28f + jumpY, 0.01f),
-                neck = Vec3(0f, 1.44f + jumpY, 0f),
-                head = Vec3(0f, 1.59f + jumpY, 0.01f),
-                shoulderL = Vec3(-0.21f, shY, 0f),
-                elbowL = Vec3(-0.21f - cos(armAng) * upperLen, shY + sin(armAng) * upperLen, 0.02f),
-                wristL = Vec3(-0.21f - cos(armAng + 0.12f) * (upperLen + foreLen), shY + sin(armAng + 0.12f) * (upperLen + foreLen), 0.04f),
-                shoulderR = Vec3(0.21f, shY, 0f),
-                elbowR = Vec3(0.21f + cos(armAng) * upperLen, shY + sin(armAng) * upperLen, 0.02f),
-                wristR = Vec3(0.21f + cos(armAng + 0.12f) * (upperLen + foreLen), shY + sin(armAng + 0.12f) * (upperLen + foreLen), 0.04f),
-                hipL = Vec3(-0.105f, 0.88f + jumpY, 0f),
-                kneeL = Vec3(-legSpread * 0.82f, 0.48f + jumpY * 0.85f, 0.02f),
-                ankleL = Vec3(-legSpread, 0.07f + jumpY * 0.7f, 0f),
-                toeL = Vec3(-legSpread - 0.02f, 0.03f + jumpY * 0.7f, 0.13f),
-                hipR = Vec3(0.105f, 0.88f + jumpY, 0f),
-                kneeR = Vec3(legSpread * 0.82f, 0.48f + jumpY * 0.85f, 0.02f),
-                ankleR = Vec3(legSpread, 0.07f + jumpY * 0.7f, 0f),
-                toeR = Vec3(legSpread + 0.02f, 0.03f + jumpY * 0.7f, 0.13f)
-            )
-        }
-
-        PoseKey.PUSHUP -> {
-            val drop = p * 0.25f
-            val sag = if (isMistake) 0.13f else 0f
-            val flare = if (isMistake) 0.20f else 0.08f
-            val chY = 0.44f - drop
-            val waistY = 0.37f - drop * 0.72f - sag
-            val pelY = 0.30f - drop * 0.52f - sag * 0.9f
-            FitoBodyPose3D(
-                pelvis = Vec3(0f, pelY, -0.22f),
-                waist = Vec3(0f, waistY, -0.02f),
-                chest = Vec3(0f, chY, 0.20f),
-                neck = Vec3(0f, chY + 0.07f, 0.34f),
-                head = Vec3(0f, chY + 0.12f, 0.47f),
-                shoulderL = Vec3(-0.21f, chY, 0.23f),
-                elbowL = Vec3(-0.25f - p * flare, (chY + 0.05f) * 0.56f, 0.22f - (if (isMistake) 0f else 0.07f * p)),
-                wristL = Vec3(-0.24f, 0.04f, 0.25f),
-                shoulderR = Vec3(0.21f, chY, 0.23f),
-                elbowR = Vec3(0.25f + p * flare, (chY + 0.05f) * 0.56f, 0.22f - (if (isMistake) 0f else 0.07f * p)),
-                wristR = Vec3(0.24f, 0.04f, 0.25f),
-                hipL = Vec3(-0.10f, pelY, -0.24f),
-                kneeL = Vec3(-0.10f, 0.17f - drop * 0.25f, -0.56f),
-                ankleL = Vec3(-0.10f, 0.07f, -0.88f),
-                toeL = Vec3(-0.10f, 0.03f, -0.92f),
-                hipR = Vec3(0.10f, pelY, -0.24f),
-                kneeR = Vec3(0.10f, 0.17f - drop * 0.25f, -0.56f),
-                ankleR = Vec3(0.10f, 0.07f, -0.88f),
-                toeR = Vec3(0.10f, 0.03f, -0.92f),
-                facePitchRad = -0.35f
-            )
-        }
-
-        PoseKey.PLANK -> {
-            val breath = p * 0.015f
-            val sag = if (isMistake) -0.11f else 0f
-            val hipY = 0.29f + sag + breath
-            FitoBodyPose3D(
-                pelvis = Vec3(0f, hipY, -0.20f),
-                waist = Vec3(0f, 0.30f + sag * 0.8f + breath, 0.0f),
-                chest = Vec3(0f, 0.31f + breath, 0.22f),
-                neck = Vec3(0f, 0.34f + breath, 0.37f),
-                head = Vec3(0f, 0.36f + breath, 0.51f),
-                shoulderL = Vec3(-0.19f, 0.29f + breath, 0.25f),
-                elbowL = Vec3(-0.19f, 0.05f, 0.24f),
-                wristL = Vec3(-0.16f, 0.04f, 0.45f),
-                shoulderR = Vec3(0.19f, 0.29f + breath, 0.25f),
-                elbowR = Vec3(0.19f, 0.05f, 0.24f),
-                wristR = Vec3(0.16f, 0.04f, 0.45f),
-                hipL = Vec3(-0.10f, hipY, -0.22f),
-                kneeL = Vec3(-0.10f, 0.18f + sag * 0.35f, -0.56f),
-                ankleL = Vec3(-0.10f, 0.07f, -0.88f),
-                toeL = Vec3(-0.10f, 0.03f, -0.92f),
-                hipR = Vec3(0.10f, hipY, -0.22f),
-                kneeR = Vec3(0.10f, 0.18f + sag * 0.35f, -0.56f),
-                ankleR = Vec3(0.10f, 0.07f, -0.88f),
-                toeR = Vec3(0.10f, 0.03f, -0.92f),
-                facePitchRad = -0.3f
-            )
-        }
-
-        PoseKey.MOUNTAIN_CLIMBER -> {
-            val drive = sin(p * PI).toFloat()
-            val kneeF = -0.54f + drive * 0.58f
-            val kneeB = -0.54f + (1f - drive) * 0.45f
-            FitoBodyPose3D(
-                pelvis = Vec3(0f, 0.34f, -0.18f),
-                waist = Vec3(0f, 0.40f, 0.02f),
-                chest = Vec3(0f, 0.46f, 0.22f),
-                neck = Vec3(0f, 0.52f, 0.36f),
-                head = Vec3(0f, 0.56f, 0.49f),
-                shoulderL = Vec3(-0.20f, 0.44f, 0.25f),
-                elbowL = Vec3(-0.21f, 0.24f, 0.27f),
-                wristL = Vec3(-0.20f, 0.04f, 0.29f),
-                shoulderR = Vec3(0.20f, 0.44f, 0.25f),
-                elbowR = Vec3(0.21f, 0.24f, 0.27f),
-                wristR = Vec3(0.20f, 0.04f, 0.29f),
-                hipL = Vec3(-0.10f, 0.33f, -0.20f),
-                kneeL = Vec3(-0.11f, 0.22f + drive * 0.08f, kneeF),
-                ankleL = Vec3(-0.11f, 0.09f + drive * 0.05f, kneeF - 0.18f),
-                toeL = Vec3(-0.11f, 0.05f + drive * 0.04f, kneeF - 0.15f),
-                hipR = Vec3(0.10f, 0.33f, -0.20f),
-                kneeR = Vec3(0.11f, 0.22f + (1f - drive) * 0.07f, kneeB),
-                ankleR = Vec3(0.11f, 0.08f, kneeB - 0.20f),
-                toeR = Vec3(0.11f, 0.04f, kneeB - 0.18f),
-                facePitchRad = -0.35f
-            )
-        }
-
-        PoseKey.GLUTE_BRIDGE -> {
-            val lift = p * 0.24f + (if (isMistake) p * 0.10f else 0f)
-            val waistLift = lift * 0.72f + (if (isMistake) p * 0.08f else 0f)
-            FitoBodyPose3D(
-                pelvis = Vec3(0f, 0.08f + lift, -0.05f),
-                waist = Vec3(0f, 0.09f + waistLift, 0.12f),
-                chest = Vec3(0f, 0.11f, 0.32f),
-                neck = Vec3(0f, 0.12f, 0.46f),
-                head = Vec3(0f, 0.16f, 0.59f),
-                shoulderL = Vec3(-0.20f, 0.09f, 0.34f),
-                elbowL = Vec3(-0.24f, 0.07f, 0.14f),
-                wristL = Vec3(-0.22f, 0.06f, -0.04f),
-                shoulderR = Vec3(0.20f, 0.09f, 0.34f),
-                elbowR = Vec3(0.24f, 0.07f, 0.14f),
-                wristR = Vec3(0.22f, 0.06f, -0.04f),
-                hipL = Vec3(-0.10f, 0.08f + lift, -0.06f),
-                kneeL = Vec3(-0.11f, 0.34f + lift * 0.35f, -0.32f),
-                ankleL = Vec3(-0.11f, 0.07f, -0.44f),
-                toeL = Vec3(-0.11f, 0.03f, -0.56f),
-                hipR = Vec3(0.10f, 0.08f + lift, -0.06f),
-                kneeR = Vec3(0.11f, 0.34f + lift * 0.35f, -0.32f),
-                ankleR = Vec3(0.11f, 0.07f, -0.44f),
-                toeR = Vec3(0.11f, 0.03f, -0.56f)
-            )
-        }
-
-        PoseKey.CRUNCH -> {
-            val curl = p * 0.22f
-            FitoBodyPose3D(
-                pelvis = Vec3(0f, 0.08f, -0.05f),
-                waist = Vec3(0f, 0.10f + curl * 0.35f, 0.12f),
-                chest = Vec3(0f, 0.13f + curl, 0.30f - curl * 0.25f),
-                neck = Vec3(0f, 0.16f + curl * 1.15f, 0.43f - curl * 0.35f),
-                head = Vec3(0f, 0.22f + curl * 1.25f, 0.55f - curl * 0.4f),
-                shoulderL = Vec3(-0.20f, 0.13f + curl, 0.31f - curl * 0.25f),
-                elbowL = Vec3(-0.28f, 0.24f + curl, 0.45f - curl * 0.35f),
-                wristL = Vec3(-0.14f, 0.24f + curl * 1.15f, 0.55f - curl * 0.35f),
-                shoulderR = Vec3(0.20f, 0.13f + curl, 0.31f - curl * 0.25f),
-                elbowR = Vec3(0.28f, 0.24f + curl, 0.45f - curl * 0.35f),
-                wristR = Vec3(0.14f, 0.24f + curl * 1.15f, 0.55f - curl * 0.35f),
-                hipL = Vec3(-0.10f, 0.08f, -0.06f),
-                kneeL = Vec3(-0.11f, 0.36f, -0.26f),
-                ankleL = Vec3(-0.11f, 0.07f, -0.42f),
-                toeL = Vec3(-0.11f, 0.03f, -0.54f),
-                hipR = Vec3(0.10f, 0.08f, -0.06f),
-                kneeR = Vec3(0.11f, 0.36f, -0.26f),
-                ankleR = Vec3(0.11f, 0.07f, -0.42f),
-                toeR = Vec3(0.11f, 0.03f, -0.54f)
-            )
-        }
-
-        PoseKey.CAT_COW -> {
-            // p=0 cow (arch down), p=1 cat (round up)
-            val spineArch = (p - 0.5f) * 0.20f
-            FitoBodyPose3D(
-                pelvis = Vec3(0f, 0.42f, -0.22f),
-                waist = Vec3(0f, 0.42f + spineArch, -0.01f),
-                chest = Vec3(0f, 0.44f + spineArch * 0.55f, 0.20f),
-                neck = Vec3(0f, 0.46f - spineArch * 0.35f, 0.33f),
-                head = Vec3(0f, 0.48f - spineArch * 0.5f, 0.46f),
-                shoulderL = Vec3(-0.19f, 0.44f, 0.22f),
-                elbowL = Vec3(-0.19f, 0.24f, 0.23f),
-                wristL = Vec3(-0.19f, 0.04f, 0.24f),
-                shoulderR = Vec3(0.19f, 0.44f, 0.22f),
-                elbowR = Vec3(0.19f, 0.24f, 0.23f),
-                wristR = Vec3(0.19f, 0.04f, 0.24f),
-                hipL = Vec3(-0.10f, 0.42f, -0.22f),
-                kneeL = Vec3(-0.10f, 0.06f, -0.24f),
-                ankleL = Vec3(-0.10f, 0.05f, -0.52f),
-                toeL = Vec3(-0.10f, 0.04f, -0.58f),
-                hipR = Vec3(0.10f, 0.42f, -0.22f),
-                kneeR = Vec3(0.10f, 0.06f, -0.24f),
-                ankleR = Vec3(0.10f, 0.05f, -0.52f),
-                toeR = Vec3(0.10f, 0.04f, -0.58f)
-            )
-        }
-
-        PoseKey.BIRD_DOG -> {
-            // Extend right arm forward and left leg straight back cleanly
-            FitoBodyPose3D(
-                pelvis = Vec3(0f, 0.43f, -0.20f),
-                waist = Vec3(0f, 0.44f, 0.0f),
-                chest = Vec3(0f, 0.45f, 0.21f),
-                neck = Vec3(0f, 0.48f, 0.35f),
-                head = Vec3(0f, 0.51f, 0.48f),
-                shoulderL = Vec3(-0.19f, 0.45f, 0.22f),
-                elbowL = Vec3(-0.19f, 0.25f, 0.23f),
-                wristL = Vec3(-0.19f, 0.04f, 0.24f),
-                shoulderR = Vec3(0.19f, 0.45f, 0.22f),
-                elbowR = Vec3(0.18f, 0.45f - (1f - p) * 0.20f, 0.22f + p * 0.24f),
-                wristR = Vec3(0.17f, 0.46f - (1f - p) * 0.40f, 0.23f + p * 0.48f),
-                hipL = Vec3(-0.10f, 0.43f, -0.20f),
-                kneeL = Vec3(-0.10f, 0.06f + p * 0.37f, -0.22f - p * 0.26f),
-                ankleL = Vec3(-0.10f, 0.05f + p * 0.39f, -0.50f - p * 0.30f),
-                toeL = Vec3(-0.10f, 0.04f + p * 0.38f, -0.56f - p * 0.34f),
-                hipR = Vec3(0.10f, 0.43f, -0.20f),
-                kneeR = Vec3(0.10f, 0.06f, -0.22f),
-                ankleR = Vec3(0.10f, 0.05f, -0.50f),
-                toeR = Vec3(0.10f, 0.04f, -0.56f)
-            )
-        }
-
-        PoseKey.DOWNWARD_DOG -> {
-            val lift = p * 0.06f
-            FitoBodyPose3D(
-                pelvis = Vec3(0f, 0.78f + lift, -0.10f),
-                waist = Vec3(0f, 0.62f + lift * 0.7f, 0.05f),
-                chest = Vec3(0f, 0.44f + lift * 0.4f, 0.20f),
-                neck = Vec3(0f, 0.34f, 0.28f),
-                head = Vec3(0f, 0.25f, 0.33f),
-                shoulderL = Vec3(-0.19f, 0.42f, 0.22f),
-                elbowL = Vec3(-0.19f, 0.23f, 0.34f),
-                wristL = Vec3(-0.19f, 0.04f, 0.46f),
-                shoulderR = Vec3(0.19f, 0.42f, 0.22f),
-                elbowR = Vec3(0.19f, 0.23f, 0.34f),
-                wristR = Vec3(0.19f, 0.04f, 0.46f),
-                hipL = Vec3(-0.11f, 0.76f + lift, -0.12f),
-                kneeL = Vec3(-0.11f, 0.42f, -0.32f),
-                ankleL = Vec3(-0.11f, 0.07f, -0.52f),
-                toeL = Vec3(-0.11f, 0.03f, -0.44f),
-                hipR = Vec3(0.11f, 0.76f + lift, -0.12f),
-                kneeR = Vec3(0.11f, 0.42f, -0.32f),
-                ankleR = Vec3(0.11f, 0.07f, -0.52f),
-                toeR = Vec3(0.11f, 0.03f, -0.44f)
-            )
-        }
-
-        PoseKey.CHILD_POSE -> {
-            val reach = p * 0.06f
-            FitoBodyPose3D(
-                pelvis = Vec3(0f, 0.20f, -0.34f),
-                waist = Vec3(0f, 0.18f, -0.14f),
-                chest = Vec3(0f, 0.16f, 0.08f),
-                neck = Vec3(0f, 0.14f, 0.22f),
-                head = Vec3(0f, 0.12f, 0.34f),
-                shoulderL = Vec3(-0.19f, 0.16f, 0.10f),
-                elbowL = Vec3(-0.18f, 0.07f, 0.34f + reach * 0.5f),
-                wristL = Vec3(-0.16f, 0.04f, 0.56f + reach),
-                shoulderR = Vec3(0.19f, 0.16f, 0.10f),
-                elbowR = Vec3(0.18f, 0.07f, 0.34f + reach * 0.5f),
-                wristR = Vec3(0.16f, 0.04f, 0.56f + reach),
-                hipL = Vec3(-0.13f, 0.19f, -0.34f),
-                kneeL = Vec3(-0.16f, 0.06f, -0.06f),
-                ankleL = Vec3(-0.10f, 0.05f, -0.46f),
-                toeL = Vec3(-0.08f, 0.03f, -0.56f),
-                hipR = Vec3(0.13f, 0.19f, -0.34f),
-                kneeR = Vec3(0.16f, 0.06f, -0.06f),
-                ankleR = Vec3(0.10f, 0.05f, -0.46f),
-                toeR = Vec3(0.08f, 0.03f, -0.56f)
-            )
-        }
-
-        PoseKey.COBRA_STRETCH -> {
-            val lift = 0.08f + p * 0.22f
-            FitoBodyPose3D(
-                pelvis = Vec3(0f, 0.07f, -0.18f),
-                waist = Vec3(0f, 0.09f + lift * 0.35f, 0.02f),
-                chest = Vec3(0f, 0.14f + lift, 0.22f),
-                neck = Vec3(0f, 0.24f + lift * 1.15f, 0.30f),
-                head = Vec3(0f, 0.38f + lift * 1.25f, 0.35f),
-                shoulderL = Vec3(-0.19f, 0.14f + lift, 0.24f),
-                elbowL = Vec3(-0.20f, 0.07f + lift * 0.45f, 0.24f),
-                wristL = Vec3(-0.19f, 0.04f, 0.26f),
-                shoulderR = Vec3(0.19f, 0.14f + lift, 0.24f),
-                elbowR = Vec3(0.20f, 0.07f + lift * 0.45f, 0.24f),
-                wristR = Vec3(0.19f, 0.04f, 0.26f),
-                hipL = Vec3(-0.10f, 0.07f, -0.20f),
-                kneeL = Vec3(-0.10f, 0.06f, -0.54f),
-                ankleL = Vec3(-0.10f, 0.05f, -0.88f),
-                toeL = Vec3(-0.10f, 0.03f, -0.98f),
-                hipR = Vec3(0.10f, 0.07f, -0.20f),
-                kneeR = Vec3(0.10f, 0.06f, -0.54f),
-                ankleR = Vec3(0.10f, 0.05f, -0.88f),
-                toeR = Vec3(0.10f, 0.03f, -0.98f)
-            )
-        }
-    }
-}
-
-private data class ProjectedPoint(val sx: Float, val sy: Float, val depth: Float)
+internal data class ProjectedPoint3D(val sx: Float, val sy: Float, val depth: Float)
 
 private class RenderPrimitive(val depth: Float, val draw: DrawScope.() -> Unit)
 
@@ -669,7 +275,13 @@ fun DrawScope.drawFito3DCharacter(
     customKit: SportswearPalette? = null,
     fixedWorldSpanY: Float? = null,
     showWristWatch: Boolean = false,
-    monochromaticDemo: Boolean = true
+    monochromaticDemo: Boolean = true,
+    primaryMuscles: List<MuscleGroup> = emptyList(),
+    secondaryMuscles: List<MuscleGroup> = emptyList(),
+    exerciseProp: ExerciseProp = ExerciseProp.NONE,
+    isDarkStage: Boolean = false,
+    contractionPulse: Float = 0.5f,
+    showStudioGrid: Boolean = true
 ) {
     val w = size.width
     val h = size.height
@@ -715,7 +327,7 @@ fun DrawScope.drawFito3DCharacter(
     val centerX = (minX + maxX) * 0.5f
     val floorBaselineY = h * 0.88f
 
-    fun project(v: Vec3): ProjectedPoint {
+    fun project(v: Vec3): ProjectedPoint3D {
         val rx = v.x * cosYaw + v.z * sinYaw
         val rz = -v.x * sinYaw + v.z * cosYaw
         val ry = v.y * cosPitch - rz * sinPitch
@@ -723,7 +335,16 @@ fun DrawScope.drawFito3DCharacter(
         val persp = (1f + depth * 0.14f).coerceIn(0.84f, 1.18f)
         val sx = w * 0.5f + (rx - centerX) * scale * persp
         val sy = floorBaselineY - (ry - minY.coerceAtMost(0.03f)) * scale * persp
-        return ProjectedPoint(sx, sy, depth)
+        return ProjectedPoint3D(sx, sy, depth)
+    }
+
+    // Studio floor grid + optional mat / wall prop for clear grounding & spatial orientation
+    if (showStudioGrid || exerciseProp != ExerciseProp.NONE) {
+        drawStudioFloorAndProp(
+            prop = exerciseProp,
+            isDarkStage = isDarkStage,
+            project = ::project
+        )
     }
 
     // Studio floor ambient occlusion shadow directly beneath Fito's body footprint
@@ -905,28 +526,38 @@ fun DrawScope.drawFito3DCharacter(
         )
     })
 
+    // Add spherical joint caps so shoulders, elbows, and knees remain smooth at all 3D orbit angles
+    listOf(
+        Triple(pose.shoulderL, 0.048f, upperArmLight to upperArmDeep),
+        Triple(pose.shoulderR, 0.048f, upperArmLight to upperArmDeep),
+        Triple(pose.elbowL, 0.035f, skinLight to skinShade),
+        Triple(pose.elbowR, 0.035f, skinLight to skinShade),
+        Triple(pose.kneeL, 0.046f, calfLight to calfDeep),
+        Triple(pose.kneeR, 0.046f, calfLight to calfDeep)
+    ).forEach { (joint, radiusWorld, colors) ->
+        val jp = project(joint)
+        val jr = radiusWorld * lt * scale
+        prims.add(RenderPrimitive(jp.depth + 0.002f) {
+            drawJointSphereCap(Offset(jp.sx, jp.sy), jr, colors.first, colors.second)
+        })
+    }
+
     // Execute painter's algorithm depth-sorted rendering
     prims.sortBy { it.depth }
     prims.forEach { it.draw(this) }
 
-    // Active Muscle Highlight Glow Overlay (anatomically mapped to worked zones)
+    // Anatomically aligned Primary vs Secondary muscle overlays (or mistake joint alerts)
     if (highlightMuscles) {
-        val glowColor = if (isMistake) OrangeWarning.copy(alpha = 0.42f) else SecondaryPurple.copy(alpha = 0.36f)
-        if (BodyZone.KNEES in affectedZones || BodyZone.ANKLES in affectedZones) {
-            val kL = project(lerpVec3(pose.hipL, pose.kneeL, 0.7f))
-            val kR = project(lerpVec3(pose.hipR, pose.kneeR, 0.7f))
-            drawCircle(glowColor, radius = scale * 0.075f, center = Offset(kL.sx, kL.sy))
-            drawCircle(glowColor, radius = scale * 0.075f, center = Offset(kR.sx, kR.sy))
-        }
-        if (BodyZone.HIPS in affectedZones) {
-            drawCircle(glowColor, radius = scale * 0.095f, center = Offset(pPelvis.sx, pPelvis.sy))
-        }
-        if (BodyZone.CORE in affectedZones || BodyZone.LOWER_BACK in affectedZones) {
-            drawCircle(glowColor, radius = scale * 0.095f, center = Offset(pWaist.sx, pWaist.sy))
-        }
-        if (BodyZone.CHEST in affectedZones || BodyZone.SHOULDERS in affectedZones) {
-            drawCircle(glowColor, radius = scale * 0.105f, center = Offset(pChest.sx, pChest.sy))
-        }
+        drawAnatomicalMuscleOverlays(
+            pose = pose,
+            primaryMuscles = primaryMuscles,
+            secondaryMuscles = secondaryMuscles,
+            affectedZones = affectedZones,
+            isMistake = isMistake,
+            contractionPulse = contractionPulse,
+            scale = scale * lt,
+            project = ::project
+        )
     }
 }
 

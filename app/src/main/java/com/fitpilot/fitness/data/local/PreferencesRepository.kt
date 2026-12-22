@@ -36,6 +36,26 @@ data class VoiceSettings(
     val speechRate: Float = 1.0f
 )
 
+data class SmartFitOnboardingProfile(
+    val gender: String = "PREFER_NOT_TO_SAY", // MALE, FEMALE, PREFER_NOT_TO_SAY
+    val motivationsCsv: String = "",
+    val barriersCsv: String = "",
+    val sleepHabit: String = "BALANCED", // SHORT, BALANCED, GOOD
+    val nutritionHabit: String = "BALANCED", // IRREGULAR, BALANCED, HIGH_PROTEIN
+    val sittingHours: String = "4_TO_6", // UNDER_4, 4_TO_6, OVER_6
+    val daysPerWeek: Int = 4,
+    val targetMusclesCsv: String = "",
+    val difficultyPreference: String = "ADAPTIVE" // GENTLE, ADAPTIVE, CHALLENGING
+)
+
+data class MemorySettings(
+    val persistentMemoryEnabled: Boolean = true,
+    val allowHealthMemoryStorage: Boolean = false,
+    val allowAiMemorySharing: Boolean = true,
+    val activeMemoryOwnerKey: String = "local_user_1",
+    val activeConversationId: Long = 0L
+)
+
 class PreferencesRepository(private val context: Context) {
     private object Keys {
         val WORKOUT_ENABLED = booleanPreferencesKey("notif_workout")
@@ -58,6 +78,20 @@ class PreferencesRepository(private val context: Context) {
         val STEP_SENSOR_BASELINE_DAY = longPreferencesKey("step_sensor_baseline_day")
         val LAST_HYDRATION_XP_DAY = longPreferencesKey("last_hydration_xp_day")
         val WEEKLY_SCHEDULE_APPROVED = booleanPreferencesKey("weekly_schedule_approved")
+        val SF_GENDER = stringPreferencesKey("sf_gender")
+        val SF_MOTIVATIONS = stringPreferencesKey("sf_motivations")
+        val SF_BARRIERS = stringPreferencesKey("sf_barriers")
+        val SF_SLEEP_HABIT = stringPreferencesKey("sf_sleep_habit")
+        val SF_NUTRITION_HABIT = stringPreferencesKey("sf_nutrition_habit")
+        val SF_SITTING_HOURS = stringPreferencesKey("sf_sitting_hours")
+        val SF_DAYS_PER_WEEK = intPreferencesKey("sf_days_per_week")
+        val SF_TARGET_MUSCLES = stringPreferencesKey("sf_target_muscles")
+        val SF_DIFFICULTY_PREF = stringPreferencesKey("sf_difficulty_pref")
+        val MEMORY_ENABLED = booleanPreferencesKey("fito_memory_enabled")
+        val MEMORY_HEALTH_CONSENT = booleanPreferencesKey("fito_memory_health_consent")
+        val MEMORY_AI_SHARING_CONSENT = booleanPreferencesKey("fito_memory_ai_sharing_consent")
+        val MEMORY_OWNER_KEY = stringPreferencesKey("fito_memory_owner_key")
+        val ACTIVE_CONVERSATION_ID = longPreferencesKey("fito_active_conversation_id")
         val LAST_NOTIFIED_PREFIX = "last_notified_"
     }
 
@@ -85,6 +119,69 @@ class PreferencesRepository(private val context: Context) {
             voiceGender = prefs[Keys.VOICE_GENDER] ?: "FEMALE",
             speechRate = prefs[Keys.VOICE_RATE] ?: 1.0f
         )
+    }
+
+    val onboardingProfile: Flow<SmartFitOnboardingProfile> = context.dataStore.data.map { prefs ->
+        SmartFitOnboardingProfile(
+            gender = prefs[Keys.SF_GENDER] ?: "PREFER_NOT_TO_SAY",
+            motivationsCsv = prefs[Keys.SF_MOTIVATIONS] ?: "",
+            barriersCsv = prefs[Keys.SF_BARRIERS] ?: "",
+            sleepHabit = prefs[Keys.SF_SLEEP_HABIT] ?: "BALANCED",
+            nutritionHabit = prefs[Keys.SF_NUTRITION_HABIT] ?: "BALANCED",
+            sittingHours = prefs[Keys.SF_SITTING_HOURS] ?: "4_TO_6",
+            daysPerWeek = prefs[Keys.SF_DAYS_PER_WEEK] ?: 4,
+            targetMusclesCsv = prefs[Keys.SF_TARGET_MUSCLES] ?: "",
+            difficultyPreference = prefs[Keys.SF_DIFFICULTY_PREF] ?: "ADAPTIVE"
+        )
+    }
+
+    suspend fun updateOnboardingProfile(profile: SmartFitOnboardingProfile) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.SF_GENDER] = profile.gender
+            prefs[Keys.SF_MOTIVATIONS] = profile.motivationsCsv
+            prefs[Keys.SF_BARRIERS] = profile.barriersCsv
+            prefs[Keys.SF_SLEEP_HABIT] = profile.sleepHabit
+            prefs[Keys.SF_NUTRITION_HABIT] = profile.nutritionHabit
+            prefs[Keys.SF_SITTING_HOURS] = profile.sittingHours
+            prefs[Keys.SF_DAYS_PER_WEEK] = profile.daysPerWeek.coerceIn(1, 7)
+            prefs[Keys.SF_TARGET_MUSCLES] = profile.targetMusclesCsv
+            prefs[Keys.SF_DIFFICULTY_PREF] = profile.difficultyPreference
+        }
+    }
+
+    val memorySettings: Flow<MemorySettings> = context.dataStore.data.map { prefs ->
+        MemorySettings(
+            persistentMemoryEnabled = prefs[Keys.MEMORY_ENABLED] ?: true,
+            allowHealthMemoryStorage = prefs[Keys.MEMORY_HEALTH_CONSENT] ?: false,
+            allowAiMemorySharing = prefs[Keys.MEMORY_AI_SHARING_CONSENT] ?: true,
+            activeMemoryOwnerKey = prefs[Keys.MEMORY_OWNER_KEY]?.takeIf { it.isNotBlank() } ?: "local_user_1",
+            activeConversationId = prefs[Keys.ACTIVE_CONVERSATION_ID] ?: 0L
+        )
+    }
+
+    suspend fun getMemorySettingsOnce(): MemorySettings = memorySettings.first()
+
+    suspend fun updateMemorySettings(settings: MemorySettings) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.MEMORY_ENABLED] = settings.persistentMemoryEnabled
+            prefs[Keys.MEMORY_HEALTH_CONSENT] = settings.allowHealthMemoryStorage
+            prefs[Keys.MEMORY_AI_SHARING_CONSENT] = settings.allowAiMemorySharing
+            prefs[Keys.MEMORY_OWNER_KEY] = settings.activeMemoryOwnerKey.ifBlank { "local_user_1" }
+            prefs[Keys.ACTIVE_CONVERSATION_ID] = settings.activeConversationId
+        }
+    }
+
+    suspend fun setActiveConversationId(conversationId: Long) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.ACTIVE_CONVERSATION_ID] = conversationId
+        }
+    }
+
+    suspend fun setMemoryOwnerKey(ownerKey: String) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.MEMORY_OWNER_KEY] = ownerKey.ifBlank { "local_user_1" }
+            prefs[Keys.ACTIVE_CONVERSATION_ID] = 0L
+        }
     }
 
     suspend fun updateNotificationSettings(settings: NotificationSettings) {

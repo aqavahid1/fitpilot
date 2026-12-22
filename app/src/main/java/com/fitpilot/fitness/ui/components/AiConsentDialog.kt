@@ -36,13 +36,17 @@ fun AiConsentDialog(
     var shareNutrition by remember { mutableStateOf(false) }
     var shareMeasurements by remember { mutableStateOf(false) }
     var shareInjuries by remember { mutableStateOf(false) }
+    var shareMemory by remember(pending) {
+        mutableStateOf(pending.defaultShareMemory && pending.memoryContextPreview.isNotBlank())
+    }
 
     val selections = AiShareSelections(
         shareGoalsAndProfile = shareProfile,
         shareWorkoutHistory = shareWorkouts,
         shareNutritionAndWater = shareNutrition,
         shareMeasurements = shareMeasurements,
-        shareInjurySafetyNotes = shareInjuries
+        shareInjurySafetyNotes = shareInjuries,
+        sharePersistentMemory = shareMemory
     )
 
     val previewText = remember(pending, selections, snapshot) {
@@ -50,7 +54,8 @@ fun AiConsentDialog(
             prompt = pending.prompt,
             selections = selections,
             snapshot = snapshot,
-            includesPhoto = pending.photoBitmap != null
+            includesPhoto = pending.photoBitmap != null,
+            memoryContext = pending.memoryContextPreview
         )
     }
 
@@ -107,6 +112,21 @@ fun AiConsentDialog(
                     checked = shareInjuries,
                     onCheckedChange = { shareInjuries = it }
                 )
+                if (pending.memoryContextPreview.isNotBlank()) {
+                    ConsentToggleRow(
+                        label = if (strings.isFa) "حافظه پایدار فیتو (خلاصه و ترجیحات)" else "Fito persistent memory (facts & summaries)",
+                        checked = shareMemory,
+                        onCheckedChange = { shareMemory = it }
+                    )
+                }
+                if (!pending.memoryError.isNullOrBlank()) {
+                    Text(
+                        text = pending.memoryError,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = RedDanger,
+                        modifier = Modifier.testTag("consent_memory_error")
+                    )
+                }
 
                 Spacer(Modifier.height(4.dp))
                 Text(

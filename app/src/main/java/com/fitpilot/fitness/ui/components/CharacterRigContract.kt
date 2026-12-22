@@ -1,13 +1,15 @@
 package com.fitpilot.fitness.ui.components
 
+import com.fitpilot.fitness.domain.DemoFidelityStatus
 import com.fitpilot.fitness.domain.PoseKey
 import com.fitpilot.fitness.domain.WorkoutCategory
 
 /**
  * Modular 3D character & animation asset contract.
  * Currently backed by [ProceduralCanvasRigProvider] (zero-dependency 60fps Jetpack Compose
- * volumetric 3D renderer). External GLTF/Filament/Sceneform rigged meshes and skeletal
- * animation clips can be swapped in behind this contract without changing any UI screens.
+ * fixed-bone FK+IK articulated 3D renderer). External GLTF/Filament/Sceneform rigged meshes
+ * and skeletal motion-captured animation clips can be swapped in behind this contract
+ * without changing any UI screens.
  */
 enum class CharacterActorId {
     FITO_COACH
@@ -18,7 +20,8 @@ data class CharacterAssetDescriptor(
     val growthStage: Int,
     val activityCategory: WorkoutCategory,
     val proportions: FitoProportions,
-    val isGltfMeshBacked: Boolean = false
+    val isGltfMeshBacked: Boolean = false,
+    val fidelityStatus: DemoFidelityStatus = DemoFidelityStatus.PROCEDURAL_ARTICULATED
 )
 
 interface CharacterRigAssetProvider {
@@ -48,7 +51,8 @@ object ProceduralCanvasRigProvider : CharacterRigAssetProvider {
             growthStage = growthStage.coerceIn(1, 5),
             activityCategory = activityCategory,
             proportions = props,
-            isGltfMeshBacked = false
+            isGltfMeshBacked = false,
+            fidelityStatus = DemoFidelityStatus.PROCEDURAL_ARTICULATED
         )
     }
 
@@ -58,7 +62,7 @@ object ProceduralCanvasRigProvider : CharacterRigAssetProvider {
         isMistake: Boolean,
         proportions: FitoProportions
     ): FitoBodyPose3D {
-        val adultPose = computeFitoExercisePose(poseKey, phase, isMistake)
+        val adultPose = solveArticulatedExercisePose(poseKey, phase, isMistake)
         return scalePoseForProportions(adultPose, proportions)
     }
 }

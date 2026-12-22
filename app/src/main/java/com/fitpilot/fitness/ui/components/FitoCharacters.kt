@@ -37,8 +37,15 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.fitpilot.fitness.R
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import com.fitpilot.fitness.domain.BodyZone
+import com.fitpilot.fitness.domain.DemoFidelityStatus
+import com.fitpilot.fitness.domain.ExerciseDemoSpec
+import com.fitpilot.fitness.domain.ExerciseProp
+import com.fitpilot.fitness.domain.MovementPhase
 import com.fitpilot.fitness.domain.PoseKey
+import com.fitpilot.fitness.domain.RecommendedCamera
 import com.fitpilot.fitness.domain.WorkoutCategory
 import com.fitpilot.fitness.ui.theme.*
 import kotlin.math.PI
@@ -200,11 +207,20 @@ fun FitoAnimatedAvatar(
     }
 }
 
+private fun RecommendedCamera.toFitoCameraAngle(): FitoCameraAngle = when (this) {
+    RecommendedCamera.FRONT -> FitoCameraAngle.FRONT
+    RecommendedCamera.SIDE -> FitoCameraAngle.SIDE
+    RecommendedCamera.THREE_QUARTER -> FitoCameraAngle.THREE_QUARTER
+}
+
 /**
- * Interactive 3D Exercise Demonstration Stage featuring athletic monochromatic blue Fito:
- * - Supports minimalist full-screen open white studio mode (no heavy card frames or overlay badges)
- * - Tap the 3D character area to toggle minimal playback controls (Play/Pause, Replay, Slow-Mo, 3D Angles)
- * - Smooth raised-cosine human rep biomechanics across all 15 PoseKeys
+ * Interactive 3D Exercise Demonstration Stage featuring SmartFit's fixed-bone articulated Fito rig:
+ * - Drag anywhere on the 3D stage to orbit yaw/pitch freely around the figure
+ * - Camera presets (Front / Side / 3/4) + instant reset
+ * - Full 4-phase cycle (Start -> Execution -> Peak/Hold -> Controlled Return) with scrubber
+ * - Multi-speed playback (0.25x, 0.5x slow-mo, 1.0x, 1.25x), Replay, Loop & Pause/Play
+ * - Anatomically aligned Primary vs. Secondary muscle highlight overlays + color-coded legend
+ * - Honest Procedural 3D Guide badge (never falsely claimed as clinical motion capture)
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -221,33 +237,47 @@ fun ExerciseDemoStage(
     externalPlaying: Boolean = true,
     proportions: FitoProportions = FitoProportions.ADULT_FITO,
     customKit: SportswearPalette? = null,
-    monochromaticDemo: Boolean = true
+    monochromaticDemo: Boolean = true,
+    isDarkStage: Boolean = false,
+    exerciseSpec: ExerciseDemoSpec? = null
 ) {
+    val defaultCamera = exerciseSpec?.recommendedCamera?.toFitoCameraAngle() ?: FitoCameraAngle.THREE_QUARTER
     var isPlaying by remember { mutableStateOf(true) }
-    var isSlowMo by remember { mutableStateOf(false) }
+    var playbackSpeed by remember { mutableFloatStateOf(1.0f) }
     var isRepeat by remember { mutableStateOf(true) }
-    var highlightMuscles by remember(minimalistMode) { mutableStateOf(!minimalistMode) }
+    var highlightMuscles by remember { mutableStateOf(true) }
     var showControls by remember { mutableStateOf(true) }
     var progress by remember { mutableFloatStateOf(0f) }
-    var cameraAngle by remember { mutableStateOf(FitoCameraAngle.THREE_QUARTER) }
+    var cameraAngle by remember(exerciseSpec?.exerciseId, poseKey) { mutableStateOf(defaultCamera) }
+    var orbitYawOffset by remember(exerciseSpec?.exerciseId, poseKey) { mutableFloatStateOf(0f) }
+    var orbitPitchOffset by remember(exerciseSpec?.exerciseId, poseKey) { mutableFloatStateOf(0f) }
+    val hasCustomOrbit = kotlin.math.abs(orbitYawOffset) > 2f || kotlin.math.abs(orbitPitchOffset) > 2f
+
+    val primaryMuscles = exerciseSpec?.primaryMuscles.orEmpty()
+    val secondaryMuscles = exerciseSpec?.secondaryMuscles.orEmpty()
+    val prop = exerciseSpec?.prop ?: ExerciseProp.NONE
+    val fidelityStatus = exerciseSpec?.fidelityStatus ?: DemoFidelityStatus.PROCEDURAL_ARTICULATED
+    val cycleDurationMs = (exerciseSpec?.cycleDurationMs ?: 3000).coerceIn(1200, 6000)
 
     // Reset animation cleanly when switching exercises
-    LaunchedEffect(poseKey) {
+    LaunchedEffect(poseKey, exerciseSpec?.exerciseId) {
         progress = 0f
         isPlaying = true
     }
 
-    // Smooth camera rotation when user switches 3/4 3D / Front / Side
-    val animatedYaw by animateFloatAsState(
+    // Smooth camera preset transitions; interactive drag applies directly on top
+    val animatedPresetYaw by animateFloatAsState(
         targetValue = cameraAngle.yawDeg,
-        animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
         label = "fito_cam_yaw"
     )
-    val animatedPitch by animateFloatAsState(
+    val animatedPresetPitch by animateFloatAsState(
         targetValue = cameraAngle.pitchDeg,
-        animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
         label = "fito_cam_pitch"
     )
+    val effectiveYaw = animatedPresetYaw + orbitYawOffset
+    val effectivePitch = (animatedPresetPitch + orbitPitchOffset).coerceIn(-12f, 44f)
 
     // Smooth pose transition when changing exercise or mistake mode
     var previousPoseKey by remember { mutableStateOf(poseKey) }
@@ -276,38 +306,156 @@ fun ExerciseDemoStage(
     )
     val isBlinking = blinkTick in 0.93f..0.97f
 
-    LaunchedEffect(isPlaying, externalPlaying, isSlowMo, isRepeat, poseKey, isMistakeDemo) {
+    LaunchedEffect(isPlaying, externalPlaying, playbackSpeed, isRepeat, poseKey, isMistakeDemo, cycleDurationMs) {
+        val frameMs = 32L
         while (isPlaying && externalPlaying) {
-            // Smooth ~2.6s human rep cadence at 1.0x, ~5.3s at 0.5x slow-mo
-            val step = if (isSlowMo) 0.006f else 0.012f
+            val step = (frameMs.toFloat() / cycleDurationMs.toFloat()) * playbackSpeed
             progress += step
             if (progress >= 1f) {
                 if (isRepeat) {
-                    progress = 0f
+                    progress -= 1f
                 } else {
                     progress = 1f
                     isPlaying = false
                 }
             }
-            kotlinx.coroutines.delay(32L)
+            kotlinx.coroutines.delay(frameMs)
         }
     }
 
-    // Raised-cosine cycle: smooth acceleration/deceleration & natural pause at peak/return
-    val phase = ((1f - cos(progress * 2f * PI)) * 0.5f).toFloat().coerceIn(0f, 1f)
+    // Raised-cosine 4-phase cycle: Start (0..0.14) -> Execute (0.14..0.44) -> Peak/Hold (0.44..0.62) -> Return (0.62..1.0)
+    val activePhase = MovementPhase.fromCycleProgress(progress)
+    val kinematicPhase = when {
+        progress < 0.14f -> 0f
+        progress < 0.44f -> {
+            val t = (progress - 0.14f) / 0.30f
+            ((1f - cos(t * PI)) * 0.5f).toFloat()
+        }
+        progress < 0.62f -> 1f
+        else -> {
+            val t = (progress - 0.62f) / 0.38f
+            ((1f + cos(t * PI)) * 0.5f).toFloat()
+        }
+    }.coerceIn(0f, 1f)
+
     val resolvedExpression = expressionOverride ?: when {
         isMistakeDemo -> FitoExpression.SURPRISE
-        phase > 0.62f -> FitoExpression.CONCENTRATION
+        kinematicPhase > 0.62f -> FitoExpression.CONCENTRATION
         progress > 0.80f -> FitoExpression.ENCOURAGEMENT
         else -> FitoExpression.HAPPINESS
     }
 
-    val targetPose = ProceduralCanvasRigProvider.solveExercisePose(activePoseKey, phase, activeMistake, proportions)
+    val targetPose = ProceduralCanvasRigProvider.solveExercisePose(activePoseKey, kinematicPhase, activeMistake, proportions)
     val blendedPose = if (transitionFactor.value < 0.995f) {
-        val fromPose = ProceduralCanvasRigProvider.solveExercisePose(previousPoseKey, phase, previousMistake, proportions)
+        val fromPose = ProceduralCanvasRigProvider.solveExercisePose(previousPoseKey, kinematicPhase, previousMistake, proportions)
         lerpPose(fromPose, targetPose, transitionFactor.value)
     } else {
         targetPose
+    }
+
+    val chipContainer = if (isDarkStage) PlayerDarkSurfaceHigh else Color(0xFFF1F3F6)
+    val chipText = if (isDarkStage) PlayerTextPrimary else DarkNavyText
+    val chipSelectedBg = if (isDarkStage) PlayerAccentBlue else PrimaryBlueSoft
+    val chipSelectedText = if (isDarkStage) Color.White else PrimaryBlueDeep
+    val chipColors = FilterChipDefaults.filterChipColors(
+        containerColor = chipContainer,
+        labelColor = chipText,
+        iconColor = chipText,
+        selectedContainerColor = chipSelectedBg,
+        selectedLabelColor = chipSelectedText,
+        selectedLeadingIconColor = chipSelectedText
+    )
+
+    val stageBg = if (isDarkStage) {
+        Brush.radialGradient(colors = listOf(PlayerDarkSurfaceHigh, PlayerDarkBg))
+    } else {
+        Brush.verticalGradient(listOf(Color(0xFFFAFBFD), Color(0xFFF1F5FA)))
+    }
+
+    @Composable
+    fun OrbitViewport(cornerRadius: Dp) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(viewportHeight)
+                .clip(RoundedCornerShape(cornerRadius))
+                .background(stageBg)
+                .pointerInput(poseKey, exerciseSpec?.exerciseId) {
+                    detectDragGestures { change, dragAmount ->
+                        change.consume()
+                        orbitYawOffset = (orbitYawOffset - dragAmount.x * 0.45f).coerceIn(-180f, 180f)
+                        orbitPitchOffset = (orbitPitchOffset + dragAmount.y * 0.25f).coerceIn(-18f, 34f)
+                    }
+                }
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) { showControls = !showControls }
+                .testTag("fito_3d_stage_viewport"),
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                drawFito3DCharacter(
+                    pose = blendedPose,
+                    category = category,
+                    cameraAngle = cameraAngle,
+                    expression = resolvedExpression,
+                    isMistake = isMistakeDemo,
+                    isBlinking = isBlinking,
+                    highlightMuscles = highlightMuscles,
+                    affectedZones = affectedZones,
+                    customYawDeg = effectiveYaw,
+                    customPitchDeg = effectivePitch,
+                    proportions = proportions,
+                    customKit = customKit,
+                    showWristWatch = false,
+                    monochromaticDemo = monochromaticDemo,
+                    primaryMuscles = primaryMuscles,
+                    secondaryMuscles = secondaryMuscles,
+                    exerciseProp = prop,
+                    isDarkStage = isDarkStage,
+                    contractionPulse = kinematicPhase,
+                    showStudioGrid = true
+                )
+            }
+
+            // Subtle honest fidelity badge (top start)
+            DemoFidelityBadge(
+                status = fidelityStatus,
+                isFa = isFa,
+                isDarkStage = isDarkStage,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(8.dp)
+            )
+
+            // Interactive orbit hint (top end)
+            Surface(
+                color = if (isDarkStage) Color(0x8813151A) else Color(0xCCF8FAFC),
+                shape = RoundedCornerShape(999.dp),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Cameraswitch,
+                        contentDescription = if (isFa) "چرخش سه‌بعدی با کشیدن انگشت" else "Drag to rotate 3D",
+                        tint = if (isDarkStage) PlayerTextMuted else MutedNavyText,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Text(
+                        text = if (isFa) "۳۶۰°" else "3D",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isDarkStage) PlayerTextMuted else MutedNavyText
+                    )
+                }
+            }
+        }
     }
 
     if (minimalistMode) {
@@ -316,36 +464,22 @@ fun ExerciseDemoStage(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // Open, borderless warm-white studio stage; tapping toggles minimal playback controls
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(viewportHeight)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) { showControls = !showControls }
-                    .testTag("fito_3d_stage_viewport"),
-                contentAlignment = Alignment.Center
-            ) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    drawFito3DCharacter(
-                        pose = blendedPose,
-                        category = category,
-                        cameraAngle = cameraAngle,
-                        expression = resolvedExpression,
-                        isMistake = isMistakeDemo,
-                        isBlinking = isBlinking,
-                        highlightMuscles = highlightMuscles,
-                        affectedZones = affectedZones,
-                        customYawDeg = animatedYaw,
-                        customPitchDeg = animatedPitch,
-                        proportions = proportions,
-                        customKit = customKit,
-                        showWristWatch = false,
-                        monochromaticDemo = monochromaticDemo
-                    )
-                }
+            OrbitViewport(cornerRadius = if (isDarkStage) 28.dp else 18.dp)
+
+            MovementPhaseStrip(
+                activePhase = activePhase,
+                isFa = isFa,
+                isDarkStage = isDarkStage
+            )
+
+            if (highlightMuscles) {
+                MuscleLegendBar(
+                    primaryMuscles = primaryMuscles,
+                    secondaryMuscles = secondaryMuscles,
+                    isMistakeDemo = isMistakeDemo,
+                    isFa = isFa,
+                    isDarkStage = isDarkStage
+                )
             }
 
             AnimatedVisibility(
@@ -367,8 +501,8 @@ fun ExerciseDemoStage(
                         FilledTonalIconButton(
                             onClick = { isPlaying = !isPlaying },
                             colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = Color(0xFFF1F3F6),
-                                contentColor = DarkNavyText
+                                containerColor = chipContainer,
+                                contentColor = chipText
                             ),
                             modifier = Modifier
                                 .size(48.dp)
@@ -385,8 +519,8 @@ fun ExerciseDemoStage(
                                 isPlaying = true
                             },
                             colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = Color(0xFFF1F3F6),
-                                contentColor = DarkNavyText
+                                containerColor = chipContainer,
+                                contentColor = chipText
                             ),
                             modifier = Modifier
                                 .size(48.dp)
@@ -398,63 +532,73 @@ fun ExerciseDemoStage(
                             )
                         }
                         FilterChip(
-                            selected = isSlowMo,
-                            onClick = { isSlowMo = !isSlowMo },
+                            selected = playbackSpeed <= 0.5f,
+                            onClick = {
+                                playbackSpeed = when (playbackSpeed) {
+                                    1.0f -> 0.5f
+                                    0.5f -> 0.25f
+                                    0.25f -> 1.25f
+                                    else -> 1.0f
+                                }
+                            },
+                            colors = chipColors,
                             leadingIcon = {
                                 Icon(Icons.Default.SlowMotionVideo, contentDescription = null, modifier = Modifier.size(16.dp))
                             },
-                            label = { Text(if (isSlowMo) "0.5x" else "1.0x", style = MaterialTheme.typography.labelSmall) },
-                            modifier = Modifier.testTag("demo_slowmo")
+                            label = { Text(formatSpeedLabel(playbackSpeed), style = MaterialTheme.typography.labelSmall) },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("demo_slowmo")
                         )
                         FilterChip(
                             selected = highlightMuscles,
                             onClick = { highlightMuscles = !highlightMuscles },
+                            colors = chipColors,
                             label = {
                                 Text(
                                     if (isFa) "عضلات" else "Muscles",
                                     style = MaterialTheme.typography.labelSmall
                                 )
                             },
-                            modifier = Modifier.testTag("demo_muscles_toggle")
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("demo_muscles_toggle")
                         )
                     }
 
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        FitoCameraAngle.entries.forEach { angle ->
-                            FilterChip(
-                                selected = cameraAngle == angle,
-                                onClick = { cameraAngle = angle },
-                                leadingIcon = if (angle == FitoCameraAngle.THREE_QUARTER) {
-                                    { Icon(Icons.Default.Cameraswitch, contentDescription = null, modifier = Modifier.size(15.dp)) }
-                                } else null,
-                                label = {
-                                    Text(
-                                        text = if (isFa) angle.titleFa else angle.titleEn,
-                                        style = MaterialTheme.typography.labelSmall
-                                    )
-                                },
-                                modifier = Modifier.testTag("camera_angle_${angle.name.lowercase()}")
-                            )
+                    CameraPresetRow(
+                        cameraAngle = cameraAngle,
+                        hasCustomOrbit = hasCustomOrbit,
+                        isFa = isFa,
+                        chipColors = chipColors,
+                        onSelectAngle = {
+                            cameraAngle = it
+                            orbitYawOffset = 0f
+                            orbitPitchOffset = 0f
+                        },
+                        onResetOrbit = {
+                            orbitYawOffset = 0f
+                            orbitPitchOffset = 0f
                         }
-                    }
+                    )
                 }
             }
         }
         return
     }
 
-    // Standard framed demonstration stage (used inside 5-step modal tutorial)
+    // Framed demonstration stage (used inside ExerciseTutorialDialog)
+    val cardBg = if (isDarkStage) PlayerDarkSurface else Color.White
+    val cardBorder = if (isDarkStage) PlayerDarkBorder else BorderBlueTint
+
     Column(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(24.dp))
-            .background(Color.White)
-            .border(1.dp, BorderBlueTint, RoundedCornerShape(24.dp))
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .background(cardBg)
+            .border(1.dp, cardBorder, RoundedCornerShape(24.dp))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -462,7 +606,7 @@ fun ExerciseDemoStage(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
-                color = if (isMistakeDemo) OrangeWarningSoft else PrimaryBlueSoft,
+                color = if (isMistakeDemo) MuscleHighlightColors.MistakeAlert.copy(alpha = 0.16f) else PrimaryBlueSoft.copy(alpha = if (isDarkStage) 0.22f else 1f),
                 shape = RoundedCornerShape(12.dp)
             ) {
                 Row(
@@ -472,7 +616,7 @@ fun ExerciseDemoStage(
                     Icon(
                         imageVector = if (isMistakeDemo) Icons.Default.Warning else Icons.Default.CheckCircle,
                         contentDescription = null,
-                        tint = if (isMistakeDemo) OrangeWarning else PrimaryBlue,
+                        tint = if (isMistakeDemo) MuscleHighlightColors.MistakeAlert else PrimaryBlueLight,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(Modifier.width(6.dp))
@@ -483,7 +627,11 @@ fun ExerciseDemoStage(
                             if (isFa) "اجرای صحیح فیتو" else "Fito Correct Form"
                         },
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (isMistakeDemo) OrangeWarning else PrimaryBlue
+                        color = if (isMistakeDemo) {
+                            if (isDarkStage) Color(0xFFFCA5A5) else MuscleHighlightColors.MistakeAlert
+                        } else {
+                            if (isDarkStage) Color.White else PrimaryBlue
+                        }
                     )
                 }
             }
@@ -491,71 +639,55 @@ fun ExerciseDemoStage(
             FilterChip(
                 selected = highlightMuscles,
                 onClick = { highlightMuscles = !highlightMuscles },
+                colors = chipColors,
                 label = {
                     Text(
                         if (isFa) "عضلات هدف" else "Muscles",
                         style = MaterialTheme.typography.labelSmall
                     )
-                }
+                },
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("demo_muscles_toggle")
             )
         }
 
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(viewportHeight)
-                .clip(RoundedCornerShape(20.dp))
-                .background(Color(0xFFFCFBF9))
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null
-                ) { showControls = !showControls }
-                .testTag("fito_3d_stage_viewport")
-        ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                drawFito3DCharacter(
-                    pose = blendedPose,
-                    category = category,
-                    cameraAngle = cameraAngle,
-                    expression = resolvedExpression,
-                    isMistake = isMistakeDemo,
-                    isBlinking = isBlinking,
-                    highlightMuscles = highlightMuscles,
-                    affectedZones = affectedZones,
-                    customYawDeg = animatedYaw,
-                    customPitchDeg = animatedPitch,
-                    proportions = proportions,
-                    customKit = customKit,
-                    showWristWatch = false,
-                    monochromaticDemo = monochromaticDemo
-                )
-            }
+        OrbitViewport(cornerRadius = 18.dp)
+
+        MovementPhaseStrip(
+            activePhase = activePhase,
+            isFa = isFa,
+            isDarkStage = isDarkStage
+        )
+
+        if (highlightMuscles) {
+            MuscleLegendBar(
+                primaryMuscles = primaryMuscles,
+                secondaryMuscles = secondaryMuscles,
+                isMistakeDemo = isMistakeDemo,
+                isFa = isFa,
+                isDarkStage = isDarkStage
+            )
         }
 
         AnimatedVisibility(visible = showControls) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    FitoCameraAngle.entries.forEach { angle ->
-                        FilterChip(
-                            selected = cameraAngle == angle,
-                            onClick = { cameraAngle = angle },
-                            leadingIcon = if (angle == FitoCameraAngle.THREE_QUARTER) {
-                                { Icon(Icons.Default.Cameraswitch, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                            } else null,
-                            label = {
-                                Text(
-                                    text = if (isFa) angle.titleFa else angle.titleEn,
-                                    style = MaterialTheme.typography.labelSmall
-                                )
-                            },
-                            modifier = Modifier.testTag("camera_angle_${angle.name.lowercase()}")
-                        )
-                    }
-                }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                CameraPresetRow(
+                    cameraAngle = cameraAngle,
+                    hasCustomOrbit = hasCustomOrbit,
+                    isFa = isFa,
+                    chipColors = chipColors,
+                    onSelectAngle = {
+                        cameraAngle = it
+                        orbitYawOffset = 0f
+                        orbitPitchOffset = 0f
+                    },
+                    onResetOrbit = {
+                        orbitYawOffset = 0f
+                        orbitPitchOffset = 0f
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
 
                 Slider(
                     value = progress,
@@ -563,7 +695,15 @@ fun ExerciseDemoStage(
                         isPlaying = false
                         progress = it
                     },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("demo_phase_scrubber")
+                )
+
+                PlaybackSpeedChipsRow(
+                    playbackSpeed = playbackSpeed,
+                    chipColors = chipColors,
+                    onSelectSpeed = { playbackSpeed = it }
                 )
 
                 Row(
@@ -593,30 +733,29 @@ fun ExerciseDemoStage(
                         modifier = Modifier
                             .size(48.dp)
                             .clip(CircleShape)
-                            .background(PrimaryBlueSoft)
+                            .background(if (isDarkStage) PlayerDarkSurfaceHigh else PrimaryBlueSoft)
                             .testTag("demo_replay")
                     ) {
                         Icon(
                             imageVector = Icons.Default.Replay,
                             contentDescription = if (isFa) "پخش مجدد" else "Replay",
-                            tint = PrimaryBlue
+                            tint = if (isDarkStage) Color.White else PrimaryBlue
                         )
                     }
                     FilterChip(
-                        selected = isSlowMo,
-                        onClick = { isSlowMo = !isSlowMo },
-                        leadingIcon = { Icon(Icons.Default.SlowMotionVideo, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        label = { Text(if (isSlowMo) "0.5x" else "1.0x") }
-                    )
-                    FilterChip(
                         selected = isRepeat,
                         onClick = { isRepeat = !isRepeat },
+                        colors = chipColors,
                         leadingIcon = { Icon(Icons.Default.Repeat, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        label = { Text(if (isFa) "تکرار" else "Loop") }
+                        label = { Text(if (isFa) "تکرار" else "Loop") },
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("demo_loop_toggle")
                     )
                 }
             }
         }
     }
 }
+
 

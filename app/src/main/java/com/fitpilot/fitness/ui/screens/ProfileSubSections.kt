@@ -263,20 +263,74 @@ fun ReportsAndChallengesSection(snapshot: FitPilotSnapshot, strings: Str) {
     val monthlyMinTotal = monthlyLogs.sumOf { (it.durationSeconds / 60).coerceAtLeast(if (it.durationSeconds > 0) 1 else 0) }
     val monthlyCaloriesTotal = monthlyLogs.sumOf { it.estimatedCalories }
 
+    val muscleCounts = remember(snapshot.workoutLogs) {
+        val counts = mutableMapOf(
+            "legs" to 0,
+            "core" to 0,
+            "upper" to 0,
+            "mobility" to 0
+        )
+        snapshot.workoutLogs.forEach { log ->
+            try {
+                val arr = org.json.JSONArray(log.setsSummaryJson)
+                for (i in 0 until arr.length()) {
+                    val obj = arr.getJSONObject(i)
+                    val ex = com.fitpilot.fitness.domain.ExerciseCatalog.findById(obj.optString("id")) ?: continue
+                    val sets = obj.optInt("sets", 1).coerceAtLeast(1)
+                    when {
+                        ex.category == com.fitpilot.fitness.domain.WorkoutCategory.YOGA ||
+                            ex.category == com.fitpilot.fitness.domain.WorkoutCategory.STRETCHING -> counts["mobility"] = (counts["mobility"] ?: 0) + sets
+                        ex.category == com.fitpilot.fitness.domain.WorkoutCategory.CORE -> counts["core"] = (counts["core"] ?: 0) + sets
+                        ex.affectedZones.any { it == BodyZone.KNEES || it == BodyZone.HIPS || it == BodyZone.ANKLES } -> counts["legs"] = (counts["legs"] ?: 0) + sets
+                        else -> counts["upper"] = (counts["upper"] ?: 0) + sets
+                    }
+                }
+            } catch (_: Exception) {
+                when (log.category) {
+                    "CORE" -> counts["core"] = (counts["core"] ?: 0) + 3
+                    "YOGA", "LIGHT", "STRETCHING" -> counts["mobility"] = (counts["mobility"] ?: 0) + 3
+                    "CARDIO" -> counts["legs"] = (counts["legs"] ?: 0) + 3
+                    else -> counts["upper"] = (counts["upper"] ?: 0) + 3
+                }
+            }
+        }
+        counts
+    }
+    val maxMuscleCount = (muscleCounts.values.maxOrNull() ?: 1).coerceAtLeast(1)
+
     FitPilotCard {
         FitPilotSectionHeader(
             title = strings.progressReportTitle,
             icon = Icons.Default.BarChart,
-            tint = SecondaryPurple
+            tint = PrimaryBlue
         )
-        Text(
-            text = if (isFa)
-                "گزارش داخلی و خصوصی: این هفته ${weeklyLogs.size} جلسه ($weeklyMinTotal دقیقه) • این ماه ${monthlyLogs.size} جلسه ($monthlyMinTotal دقیقه، ~$monthlyCaloriesTotal کالری)"
-            else
-                "In-app private reports: This week ${weeklyLogs.size} sessions (${weeklyMinTotal}m) • Month ${monthlyLogs.size} sessions (${monthlyMinTotal}m, ~$monthlyCaloriesTotal kcal)",
-            style = MaterialTheme.typography.bodySmall,
-            color = MutedNavyText
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            SmartFitStatTile(
+                label = if (isFa) "هفته جاری" else "This Week",
+                value = "${weeklyLogs.size} ${if (isFa) "جلسه" else "sess"}",
+                icon = Icons.Default.CalendarMonth,
+                tint = PrimaryBlue,
+                modifier = Modifier.weight(1f)
+            )
+            SmartFitStatTile(
+                label = if (isFa) "دقایق ماه" else "Month Min",
+                value = "$monthlyMinTotal",
+                icon = Icons.Default.Schedule,
+                tint = SecondaryPurple,
+                modifier = Modifier.weight(1f)
+            )
+            SmartFitStatTile(
+                label = if (isFa) "کالری ماه" else "Month kcal",
+                value = "~$monthlyCaloriesTotal",
+                icon = Icons.Default.LocalFireDepartment,
+                tint = OrangeWarning,
+                modifier = Modifier.weight(1f)
+            )
+        }
+
         val weeklyMinutes = (6 downTo 0).map { offset ->
             val d = snapshot.todayEpochDay - offset
             snapshot.workoutLogs.filter { it.epochDay == d }
@@ -286,9 +340,47 @@ fun ReportsAndChallengesSection(snapshot: FitPilotSnapshot, strings: Str) {
         SimpleBarComparisonChart(
             labels = if (isFa) listOf("۶-", "۵-", "۴-", "۳-", "۲-", "دیروز", "امروز") else listOf("-6", "-5", "-4", "-3", "-2", "Yest", "Today"),
             values = weeklyMinutes,
-            barColor = SecondaryPurple
+            barColor = PrimaryBlue
         )
-        HorizontalDivider(color = PrimaryBlueSoft)
+
+        HorizontalDivider(color = DividerSoft)
+
+        Text(
+            text = if (isFa) "روند وزن و شاخص توده بدنی (BMI)" else "Weight Trend & Live BMI",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = DarkNavyText
+        )
+        BmiGaugeBar(
+            heightCm = snapshot.measurements.heightCm,
+            weightKg = snapshot.measurements.weightKg,
+            isFa = isFa
+        )
+        val weights = snapshot.weightHistory.take(10).reversed().map { it.weightKg }
+        SimpleLineTrendChart(
+            values = weights,
+            emptyText = if (isFa) "برای مشاهده نمودار روند، وزن خود را ذخیره کنید." else "Save your weight above to view your trend."
+        )
+
+        HorizontalDivider(color = DividerSoft)
+
+        Text(
+            text = if (isFa) "پیشرفت گروه‌های عضلانی (بر اساس تمرین‌های واقعی)" else "Muscle Group Progress (Logged Sets)",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = DarkNavyText
+        )
+        MuscleProgressList(
+            entries = listOf(
+                MuscleProgressEntry("پایین‌تنه و پاها", "Legs & Glutes", muscleCounts["legs"] ?: 0, (muscleCounts["legs"] ?: 0).toFloat() / maxMuscleCount, PrimaryBlue),
+                MuscleProgressEntry("شکم و میان‌تنه", "Abs & Core", muscleCounts["core"] ?: 0, (muscleCounts["core"] ?: 0).toFloat() / maxMuscleCount, SecondaryPurple),
+                MuscleProgressEntry("بالاتنه و بازو", "Upper Body", muscleCounts["upper"] ?: 0, (muscleCounts["upper"] ?: 0).toFloat() / maxMuscleCount, TealAccent),
+                MuscleProgressEntry("یوگا و انعطاف", "Yoga & Mobility", muscleCounts["mobility"] ?: 0, (muscleCounts["mobility"] ?: 0).toFloat() / maxMuscleCount, GreenSuccess)
+            ),
+            isFa = isFa
+        )
+
+        HorizontalDivider(color = DividerSoft)
         Text(strings.weeklyChallenges, style = MaterialTheme.typography.titleSmall, color = DarkNavyText)
         snapshot.challenges.forEach { ch ->
             Row(
@@ -450,7 +542,7 @@ fun NotificationsAndPrivacySection(
                             putExtra(Intent.EXTRA_STREAM, uri)
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }
-                        context.startActivity(Intent.createChooser(share, "Fit Pilot Encrypted Backup"))
+                        context.startActivity(Intent.createChooser(share, "SmartFit Encrypted Backup"))
                         privacyStatus = BannerTone.SUCCESS to (if (isFa) "پشتیبان رمزنگاری‌شده ساخته شد." else "Encrypted backup created.")
                     } catch (e: Exception) {
                         privacyStatus = BannerTone.ERROR to (e.localizedMessage ?: "Export error")
